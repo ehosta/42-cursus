@@ -1,62 +1,55 @@
-# Atelier parcours RNCP (42)
+# Atelier parcours RNCP · 42
 
-Simulateur de cursus 42 : on place les projets dans des phases, l’app calcule le niveau projeté, les catégories RNCP validées, le temps nécessaire (projets + évaluations) et alerte sur les prérequis et les périodes de travail.
+Un simulateur de cursus pour les étudiants de 42 après le tronc commun. Tu places des projets dans des phases, et l’atelier te dit où ça te mène : niveau atteint, titres RNCP validés, temps nécessaire, et les pièges à éviter en chemin (prérequis, évaluations difficiles à trouver, échéances d’alumnisation).
 
-## Lancer
+Tout tourne dans ton navigateur : pas de compte, pas de serveur, tes parcours restent chez toi.
 
-```bash
-npm install
-npm run dev      # http://localhost:5173
-npm run build    # dist/index.html, un seul fichier statique publiable tel quel
-```
+## À quoi ça sert
 
-## Mettre à jour les données depuis l’intra
+- **Choisir un titre RNCP** et voir ce qu’il te manque : projets par catégorie, XP, niveau requis.
+- **Comparer des scénarios** : plusieurs parcours sauvegardés, des modèles de départ, export en .txt / .csv / .json.
+- **Estimer le temps réel** d’un parcours, évaluations et expériences pro comprises.
+- **Anticiper les blocages** avant qu’ils arrivent : prérequis manquants, projets où les évaluateurs sont rares, échéances d’alumnisation ratées.
 
-```bash
-npm run sync -- --dry-run   # affiche ce qui changerait
-npm run sync                # écrit src/data/catalog.json et ton profil dans src/data/me.local.json
-npm run sync:bonus          # remesure quels projets ont des bonus (≈ 7 min)
-npm run sync:evals          # remesure la tension des évaluations sur ton campus (≈ 12 min, -- --resume pour reprendre)
-```
+## Comment ça marche
 
-Les scripts lisent `FT_UID` / `FT_SECRET` dans `.config/42api.env` (optionnel : `FT_LOGIN`), jamais commité. Une copie de l’ancien catalogue part dans `data/backups/` (ignoré par git). Il rafraîchit ton niveau, tes notes, l’XP, la taille d’équipe et la durée des projets, et garde les descriptions et prérequis écrits à la main. Un projet qui disparaît du cursus ou passe en « [Deprecated] » n’est jamais supprimé : il est marqué obsolète (barré dans l’app, avec une alerte dans le parcours) pour que tu décides quoi en faire. Si les identifiants sont refusés, le script le dit et sort avec le code 2.
+### Le parcours
 
-## Organisation
+Glisse les projets du catalogue (à gauche) dans des **phases** (au centre). Chaque phase montre sa durée, l’XP gagnée et le niveau atteint à la fin. Les phases se réordonnent avec la poignée ⠿ ou les flèches.
 
-```
-src/
-  data/catalog.json    projets intra, titres RNCP, mesures de bonus et d’évaluations (anonyme, commité)
-  data/me.local.json   ton profil intra : login, niveau, statut et note par projet (local, ignoré par git)
-  data/presets.json    scénarios A/B/C (Kernel pur, Kernel + RNCP 6, Bas niveau) × 3 variantes pro
-  lib/catalog.js       données statiques, expériences pro, table des niveaux
-  lib/state.svelte.js  état ($state), sauvegarde locale, bibliothèque de parcours, import/export
-  lib/rules.js         calculs : XP, chronologie et charge, prérequis, évaluation RNCP
-  lib/model.svelte.js  valeurs dérivées partagées + toasts
-  lib/graph.js         projets et liens du graphe de dépendances (tronc commun exclu)
-  lib/router.svelte.js pages : #parcours et #graphe
-  components/graph/    page graphe : vue 2D (colonnes par thème, d3-zoom) et 3D (tours par thème, 3d-force-graph)
-  lib/export.js        exports .txt / .csv et téléchargement
-  components/          interface Svelte 5
-.config/42api.env      identifiants API 42 (ignorés par git, jamais embarqués dans l’app)
-```
+Le **bilan** (à droite) suit le niveau projeté, l’avancement de chaque titre RNCP que tu vises et liste tout ce qui coince.
 
-## Règles modélisées
+Une page **Graphe** montre les dépendances entre projets, en 2D ou en 3D, groupées par thème.
 
-- Niveau de départ (niveau + % comme sur l’intra, avec le tableau d’XP dans Réglages) et projets déjà validés (avec leur note) saisis dans l’app. Le bouton « Tronc commun validé » compte tout le tronc commun d’un coup ; sinon ses projets apparaissent en tête du catalogue pour les cocher ou les planifier. Un nouveau visiteur part de zéro ; si tu avais déjà un parcours sauvegardé, tes projets validés de l’export intra sont repris, et chaque synchro ajoute les nouveaux sans toucher à ce que tu as modifié.
-- Titres : RNCP 6 Développement applicatif, RNCP 6 Web et mobile (Web 2 projets / 15k XP, Mobile 2 projets / 10k XP, d’après les règles officielles 42 de novembre 2026), RNCP 7 Kernel & systèmes, RNCP 7 IA & Data. Aucun n’est suivi par défaut : on les choisit dans Réglages.
-- Réglages › Repartir de zéro remet tout à blanc (niveau, projets validés, titres, parcours, réglages) ; l’état d’avant reste dans Sauvegardes, profil compris, pour revenir en arrière.
-- Bonus : note par défaut globale (100–125 %), mais un projet sans bonus reste plafonné à 100 % (mesuré sur les notes réelles de l’intra par `npm run sync:bonus` : bonus si au moins 2 % des validations dépassent 100). Les rushes comptent toujours pour 100 % (bonus sans XP). Note modifiable projet par projet dans la limite de son max.
-- Évaluations sur ton campus (`npm run sync:evals`, ≈ 12 min, reprend avec `-- --resume` si le réseau coupe) : pour évaluer un projet il faut avoir validé le projet d’avant. Évaluateurs possibles = étudiants du campus qui ont validé ce prérequis ces 2 dernières années (« 1 parmi » : les options s’additionnent ; plusieurs prérequis : le plus petit compte) ; projet post-CC sans prérequis post-CC = tous les post-CC (ft_transcendence rendu). Comparé aux étudiants dessus en ce moment : « évals tendues » si moins de 5 évaluateurs ou plus d’étudiants dessus que d’évaluateurs, « aucun évaluateur » si personne. Sans chiffres pour un projet, l’app se rabat sur sa profondeur dans la branche (3ᵉ projet ou plus = à planifier tôt).
-- Alumnisation (règles du 1er janvier 2027, réglages dans Réglages) : après le décompte (1er janv. 2027 ou date de Transcender) et 3 mois de pause, un niveau à atteindre tous les 6 mois jusqu’au 17 (échéances fixes, donc l’avance se reporte) ; +3 jours par éval bonus (5 par niveau, 30 au total) ; un projet validé au moins tous les 8 mois (validations supposées réparties dans chaque phase) ; expériences pro = compteurs en pause, une échéance tombant pendant un contrat est reportée à au moins 60 jours après sa fin ; limite des 4,5 ans optionnelle. Le panneau « Alumnisation » du bilan et chaque phase signalent les échéances ratées. À recouper avec alumnization.42.fr.
-- Catalogue : tous les vrais projets du 42cursus (pas les étapes de projet, démarches pro, variantes de campus ni projets sans XP). Ceux qui ne comptent pour aucun titre RNCP (Rushes par exemple) ont une teinte à part et un filtre « Hors RNCP » ; ils rapportent quand même de l’XP. Les projets obsolètes, fermés à l’inscription sur ton campus ou en ancienne variante (42next-, old-) sont masqués, sauf ceux que tu as déjà faits ou commencés et ceux du tronc commun ; ils restent dans catalog.json et reviennent si la synchro les voit rouverts. Seul le projet « Rushes » est gardé, pas les rushes un par un.
-- Points de correction : 5 au maximum dans le portefeuille (réglable). Pendant un temps plein, seule une soutenance (5 ÷ 3 évals) est couverte d’avance ; l’app dit combien de points il faudra gagner en corrigeant pendant la phase.
-- Phases : réordonnables avec la poignée ⠿ (glisser) ou les flèches ↑ ↓ ; les projets suivent leur phase.
-- Work Experience II : il suffit d’avoir placé la Work Experience I dans une phase précédente.
-- Temps d’une phase = heures de projet + évaluations (par défaut 3 évals × 45 min, ×2 pour celles que tu fais pour gagner les points), divisé par tes heures dispo par semaine.
-- Expérience pro : contrat (stage, CDD, CDI, alternance) et rythme : temps plein, temps partiel, ou semaines alternées (N sem. en entreprise / M sem. à l’école). Pour chacune, heures par semaine au travail et heures gardées pour l’école ; en semaines alternées, les semaines d’école comptent tes heures habituelles. Temps plein = pas d’accès à l’école ; les projets de groupe sont signalés.
+### Ton point de départ
 
-## Publication (GitHub Pages)
+Dans **Réglages** : ton niveau actuel (niveau + %, comme sur l’intra), les projets déjà validés avec leur note, et les titres que tu vises. Aucun titre n’est sélectionné au départ. « Repartir de zéro » remet tout à blanc ; l’état précédent reste dans Sauvegardes.
 
-`.github/workflows/deploy.yml` construit le site à chaque push sur `main` (ou à la main depuis l’onglet Actions) et pousse `index.html` sur la branche `dist`. Dans le dépôt : Settings → Pages → « Deploy from a branch » → `dist`, dossier `/ (root)`.
+### Les titres RNCP
 
-Le build de la CI est anonyme : `src/data/me.local.json` n’est pas dans le dépôt, donc ni login, ni niveau, ni notes. La CI échoue si des données perso se retrouvent dans le build. En local, `npm run build` inclut ton profil (version perso). Les parcours des visiteurs restent dans leur navigateur (localStorage).
+- RNCP 6 · Développement applicatif
+- RNCP 6 · Développement web et mobile
+- RNCP 7 · Architecture des systèmes (Kernel)
+- RNCP 7 · Architecture des bases de données et data (IA & Data)
+
+Les projets qui ne comptent pour aucun titre apparaissent avec une teinte différente (filtre « Hors RNCP ») : ils rapportent quand même de l’XP.
+
+### Les règles prises en compte
+
+- **Notes et bonus** : tu choisis une note par défaut (100 à 125 %). Un projet sans partie bonus reste plafonné à 100 %, d’après les notes réellement obtenues sur l’intra. Les bonus des rushes ne rapportent pas d’XP.
+- **Temps** : heures de projet + évaluations (3 par défaut, ×2 pour celles que tu fais pour gagner des points), réparties sur tes heures disponibles par semaine.
+- **Points de correction** : 5 au maximum en réserve. L’atelier dit combien il faudra en gagner pendant chaque phase.
+- **Expériences pro** : stage, CDD, CDI ou alternance, à temps plein, partiel ou en semaines alternées. Les projets de groupe pendant un temps plein sont signalés.
+- **Tension des évaluations** : pour évaluer un projet, il faut avoir validé celui d’avant. L’atelier compare le nombre d’évaluateurs possibles sur le campus au nombre d’étudiants inscrits dessus, et signale les projets où trouver des évaluations risque d’être long. Sans chiffres, il se base sur la profondeur du projet dans sa branche.
+- **Alumnisation** (règles du 1er janvier 2027) : un niveau tous les 6 mois jusqu’au 17 après 3 mois de pause, un projet validé au moins tous les 8 mois, report pendant les expériences pro, +3 jours par évaluation bonus, limite des 4,5 ans. Chaque phase signale les échéances ratées. À recouper avec [alumnization.42.fr](https://alumnization.42.fr).
+
+## Limites
+
+- Les données (projets, XP, durées, bonus, évaluateurs) viennent de l’API de l’intra à une date donnée : elles peuvent avoir bougé depuis.
+- Les chiffres d’évaluateurs sont mesurés sur un seul campus (indiqué dans l’app). Sur un autre campus, prends-les comme un ordre de grandeur.
+- Les durées sont des estimations : fais confiance à ton propre rythme.
+- Ce n’est pas un outil officiel de 42. En cas de doute, l’intra et le bocal ont le dernier mot.
+
+## Développement
+
+Svelte 5 + Vite, compilé en un seul fichier `index.html` statique publié sur GitHub Pages. Pour lancer le projet, mettre à jour les données depuis l’API 42 ou comprendre les choix de modélisation : [DEVELOPER.md](DEVELOPER.md).

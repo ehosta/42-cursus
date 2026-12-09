@@ -1,0 +1,70 @@
+# Développer l’Atelier parcours RNCP
+
+Svelte 5 (runes) + Vite, compilé en un seul fichier `dist/index.html` statique (JS, CSS et données embarqués, via `vite-plugin-singlefile`).
+
+## Lancer
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # dist/index.html, un seul fichier statique publiable tel quel
+```
+
+## Mettre à jour les données depuis l’intra
+
+```bash
+npm run sync -- --dry-run   # affiche ce qui changerait
+npm run sync                # écrit src/data/catalog.json et ton profil dans src/data/me.local.json
+npm run sync:bonus          # remesure quels projets ont des bonus (≈ 7 min)
+npm run sync:evals          # remesure la tension des évaluations sur ton campus (≈ 12 min, -- --resume pour reprendre)
+```
+
+- Les scripts lisent `FT_UID` / `FT_SECRET` (et optionnellement `FT_LOGIN`) dans `.config/42api.env`, jamais commité. Crée une application sur l’intra (Settings → API) pour obtenir ces identifiants ; le secret expire et doit être renouvelé.
+- Une copie de l’ancien catalogue part dans `data/backups/` (ignoré par git).
+- `sync` rafraîchit ton niveau, tes notes, l’XP, la taille d’équipe et la durée des projets, et garde les descriptions et prérequis écrits à la main. Un projet qui disparaît du cursus ou passe en « [Deprecated] » n’est jamais supprimé : il est marqué obsolète (barré dans l’app, avec une alerte dans le parcours). Si les identifiants sont refusés, le script le dit et sort avec le code 2.
+- `sync:bonus` : un projet a un bonus si au moins 2 % de ses validations dépassent 100.
+- `sync:evals` : pour chaque projet, sur ton campus, le nombre d’étudiants qui l’ont validé (depuis 1 an, 2 ans, depuis toujours) et le nombre d’inscrits en ce moment. Sauvegarde tous les 20 projets ; `-- --resume` reprend après une coupure.
+- L’API est limitée à 2 requêtes/seconde ; les scripts relancent les requêtes en cas d’erreur réseau et renouvellent le token s’il expire.
+
+## Données personnelles
+
+- `src/data/catalog.json` : projets, titres RNCP, mesures de bonus et d’évaluations. Anonyme, commité.
+- `src/data/me.local.json` : ton profil intra (login, niveau, statut et note par projet). Ignoré par git. S’il existe, `npm run build` l’inclut (version perso) ; sinon l’app est anonyme, comme sur le site publié.
+- Les parcours des utilisateurs restent dans leur navigateur (`localStorage`, clé `atelier-parcours-v2`).
+
+## Organisation
+
+```
+src/
+  data/catalog.json    projets intra, titres RNCP, mesures de bonus et d’évaluations (anonyme)
+  data/me.local.json   ton profil intra (local, ignoré par git)
+  data/presets.json    scénarios de départ
+  lib/catalog.js       chargement du catalogue, projets masqués, bonus, tension des évaluations, table des niveaux
+  lib/state.svelte.js  état ($state), sauvegarde locale et migrations, bibliothèque de parcours, import/export
+  lib/rules.js         calculs : XP, chronologie et charge, points de correction, prérequis, titres RNCP
+  lib/alumni.js        échéances d’alumnisation (règles du 1er janvier 2027)
+  lib/model.svelte.js  valeurs dérivées partagées + toasts
+  lib/graph.js         projets et liens du graphe de dépendances (tronc commun exclu)
+  lib/router.svelte.js pages : #parcours et #graphe
+  lib/export.js        exports .txt / .csv et téléchargement
+  components/          interface
+  components/graph/    page graphe : vue 2D (d3-zoom) et 3D (3d-force-graph)
+scripts/               synchronisation avec l’API 42
+.config/42api.env      identifiants API 42 (ignorés par git, jamais embarqués dans l’app)
+```
+
+## Choix de modélisation
+
+- **Catalogue** : les vrais projets du 42cursus, sans les étapes de projet, démarches pro, variantes de campus ni projets sans XP. Les projets obsolètes, fermés à l’inscription sur le campus ou en ancienne variante (`42next-`, `old-`) sont masqués au chargement, sauf ceux du tronc commun et ceux que l’utilisateur a commencés ; ils restent dans `catalog.json`. Seul le projet « Rushes » est gardé, pas les rushes un par un.
+- **RNCP 6 Web et mobile** : catégories Web (2 projets / 15k XP) et Mobile (2 projets / 10k XP), d’après les règles officielles de novembre 2026.
+- **Bonus** : note max 125 % si le projet a un bonus mesuré, 100 % sinon ; les rushes plafonnent à 100 % (bonus sans XP), même s’ils peuvent être validés à 125 %.
+- **Tension des évaluations** : évaluateurs possibles = étudiants du campus qui ont validé le prérequis ces 2 dernières années. Pour un choix « 1 parmi », les options s’additionnent ; pour plusieurs prérequis, le plus petit compte. Un projet post-CC sans prérequis post-CC peut être évalué par tous les post-CC (ft_transcendence rendu). « Tendu » si moins de 5 évaluateurs ou plus d’inscrits que d’évaluateurs. Sans chiffres : profondeur dans la branche (3ᵉ projet ou plus = tendu).
+- **Points de correction** : 5 au maximum (réglable). En temps plein, une seule soutenance (5 ÷ 3 évals) est couverte d’avance.
+- **Alumnisation** : décompte au 1er janvier 2027 (ou date de Transcender), 3 mois de pause, puis un niveau tous les 6 mois jusqu’au 17 à échéances fixes ; +3 jours par éval bonus (5 par niveau, 30 au total) ; un projet validé au moins tous les 8 mois (validations supposées réparties dans chaque phase) ; une échéance qui tombe pendant un contrat est reportée à au moins 60 jours après sa fin ; limite des 4,5 ans optionnelle.
+- **Work Experience II** : il suffit d’avoir placé la Work Experience I dans une phase précédente.
+
+## Publication (GitHub Pages)
+
+`.github/workflows/deploy.yml` construit le site à chaque push sur `main` (ou à la main depuis l’onglet Actions) et pousse le contenu de `dist/` sur la branche `dist`. Dans le dépôt : Settings → Pages → « Deploy from a branch » → `dist`, dossier `/ (root)`.
+
+Le build de la CI est anonyme puisque `me.local.json` n’est pas dans le dépôt ; le workflow échoue si des données perso s’y retrouvent quand même.
