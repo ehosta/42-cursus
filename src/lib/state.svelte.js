@@ -1,0 +1,272 @@
+// App state (Svelte 5 runes) + persistence in localStorage + saved parcours library.
+import { P, ME, FETCHED, TITLES, done, xpOf, useValidated, intraValidated, maxMark } from "./catalog.js";
+import presets from "../data/presets.json";
+
+const KEY = "atelier-parcours-v2";
+const OLD_KEY = "atelier-parcours-v1";
+const LIB_KEY = "atelier-parcours-lib-v1";
+
+const nextMonth = () => {
+  const d = new Date(); d.setMonth(d.getMonth() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+
+export const DEFAULT_TIME = {
+  start: nextMonth(), // first phase start (YYYY-MM)
+  hpw: 35,            // hours per week at school when free
+  freeH: 8,           // hours per week left (evenings / week-ends) during a full-time job
+  evals: 3,           // evaluations needed per project
+  maxPts: 5,          // correction points you can hold at most (42 caps the wallet)
+  evalMin: 45,        // minutes per evaluation (incl. setup)
+  give: true,         // count the evaluations you give to earn the points
+};
+
+// Alumnization settings: ref = start of the count (Jan 1st 2027 for current students, or your Transcender date),
+// pause = 3-month break first, bonus = bonus evaluations per level (+3 days each), lastXp = date you last earned XP,
+// end = your 4.5-year limit (see alumnization.42.fr).
+export const ALUMNI_DEFAULT = { on: true, ref: "2027-01-01", pause: true, bonus: 0, lastXp: "", end: "" };
+
+// Work-experience setup. rhythm: full (temps plein) | part (temps partiel) | weeks (alternance par semaines:
+// companyWeeks en entreprise puis schoolWeeks à l'école). workH: hours a week at the company; schoolH: hours a week
+// left for school projects (evenings / free days; for "weeks", during the company weeks — school weeks give S.time.hpw).
+export const proDefaults = slug => P[slug]?.kind === "alt"
+  ? { contract: "alt", rhythm: "weeks", companyWeeks: 3, schoolWeeks: 1, workH: 35, schoolH: S.time.freeH, months: slug === "pro-alt-2" ? 24 : 12 }
+  : { contract: "stage", rhythm: "full", companyWeeks: 3, schoolWeeks: 1, workH: 35, schoolH: S.time.freeH, months: 6 };
+// Sensible hours when switching rhythm: part time ≈ 3 days at work, the rest for school.
+export const rhythmDefaults = rhythm =>
+  rhythm === "part" ? { workH: 21, schoolH: Math.round((S.time.hpw * 2) / 5) } : { workH: 35, schoolH: S.time.freeH };
+
+// Fields that make up one "parcours" (what is saved, exported and imported).
+const PLAN_FIELDS = ["name", "phases", "marks", "pro", "mark", "dbl", "tracked", "time"];
+
+function cleanPhases(phases) {
+  const seen = new Set();
+  return (phases || []).map((ph, i) => ({
+    id: ph.id || uid(),
+    name: String(ph.name || `Phase ${i + 1}`),
+    weeks: Number(ph.weeks) > 0 ? Number(ph.weeks) : null,
+    items: (ph.items || []).filter(s => P[s] && !done(s) && !seen.has(s) && seen.add(s)),
+  }));
+}
+
+export const uid = () => Math.random().toString(36).slice(2, 9);
+
+// Split a phase whose items depend on each other into consecutive phases (a prerequisite must be validated before).
+function splitByDeps(ph) {
+  const inPh = new Set(ph.items);
+  const depth = {};
+  const d = s => depth[s] ??= Math.max(-1, ...[...P[s].all, ...(P[s].any || []).flatMap(g => g.of)].filter(r => inPh.has(r) && r !== s).map(d)) + 1;
+  ph.items.forEach(d);
+  const n = Math.max(0, ...Object.values(depth)) + 1;
+  if (n === 1) return [ph];
+  return Array.from({ length: n }, (_, k) => ({ name: k ? "" : ph.name, items: ph.items.filter(s => depth[s] === k) }));
+}
+
+export function fromPreset(pr) {
+  const phases = cleanPhases(pr.phases).flatMap(splitByDeps).map(ph => ({ ...ph, id: uid(), name: /^Phase \d+$/.test(ph.name) ? "" : ph.name }));
+  phases.forEach((ph, i) => { if (!ph.name) ph.name = `Phase ${i + 1}`; });
+  return { name: `${pr.name} (${pr.variant})`, phases, marks: {}, pro: {} };
+}
+
+// A blank profile: no level, nothing validated, no title aimed at, an empty parcours.
+const blank = () => ({
+  name: "Mon parcours",
+  level: 0, validated: {}, coreDone: false, tracked: [], mark: 100, dbl: 0,
+  marks: {}, pro: {}, time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
+  fav: [], themes: [], hideDone: true, favOnly: false, openOnly: false, hideObsolete: false, catFilter: "", sort: "score", q: "",
+  view: "plan", graph: { scope: "all", focus: null, showDone: true, highlight: true, mode: "3d", isolated: true, v: 3 },
+  phases: [{ id: uid(), name: "Phase 1", weeks: null, items: [] }, { id: uid(), name: "Phase 2", weeks: null, items: [] }],
+});
+
+function initial() {
+  const base = { ...blank(), ...fromPreset(presets[0]) };
+  useValidated(() => base);
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY) || "null"); } catch { /* private mode */ }
+  if (saved && Array.isArray(saved.phases)) {
+    // Before validated projects became editable, they came from the intra export: keep them for existing users.
+    if (!saved.validated) Object.assign(saved, { validated: intraValidated(), level: saved.level ?? ME.level ?? 0, intraFetched: FETCHED, coreDone: true });
+    base.validated = saved.validated;
+    // ft_transcendence is the last common-core project: if it's validated, the common core is done.
+    base.coreDone = saved.coreDone ?? Object.keys(saved.validated).some(s => /ft_transcendence$/.test(s));
+    // Following syncs add newly validated intra projects (never removes what was edited by hand).
+    if (saved.intraFetched && saved.intraFetched !== FETCHED) {
+      for (const [s, m] of Object.entries(intraValidated())) if (!(s in saved.validated)) saved.validated[s] = m;
+      saved.intraFetched = FETCHED;
+    }
+    // a short-lived "bonus strategy" (dec. 2026) goes back to the default mark
+    if (saved.bonus && saved.mark === undefined) saved.mark = saved.bonus === "all" ? 125 : 100;
+    delete saved.bonus;
+    Object.assign(base, saved, {
+      coreDone: base.coreDone,
+      time: { ...DEFAULT_TIME, ...(saved.time || {}) },
+      alumni: { ...ALUMNI_DEFAULT, ...(saved.alumni || {}) },
+      // v3: 3D (free flight) becomes the default view once for everyone
+      graph: saved.graph?.v === 3 ? { ...base.graph, ...saved.graph } : { ...base.graph, ...(saved.graph || {}), mode: "3d", v: 3 },
+      marks: saved.marks || {}, pro: saved.pro || {},
+      phases: cleanPhases(saved.phases),
+    });
+    delete base.example;
+  }
+  return base;
+}
+
+export const S = $state(initial());
+useValidated(() => S);
+
+// Start over: everything back to blank (the saved parcours in Sauvegardes stay; the current one is backed up there).
+export function resetAll() {
+  backupCurrent();
+  for (const k of Object.keys(S)) if (!(k in blank())) delete S[k];
+  Object.assign(S, blank());
+}
+
+// Common core done at once (post-CC students) or project by project. Done projects leave the plan.
+export function setCoreDone(on) {
+  S.coreDone = on;
+  if (on) for (const ph of S.phases) if (ph.items.some(s => P[s].core)) ph.items = ph.items.filter(s => !P[s].core);
+}
+
+// Mark a project as validated (with its mark) or not. A validated project leaves the plan.
+export function setValidated(slug, on, mark = 100) {
+  if (!on) { delete S.validated[slug]; return; }
+  S.validated[slug] = Math.min(P[slug]?.rush ? 125 : maxMark(slug), Math.max(50, Number(mark) || 100)); // a rush keeps its real mark
+  for (const ph of S.phases) if (ph.items.includes(slug)) ph.items = ph.items.filter(s => s !== slug);
+  delete S.marks[slug];
+}
+
+// Starting level typed by the user (0–29.99); everything projects from its XP.
+export const baseLevel = () => { const v = Number(S.level); return Number.isFinite(v) ? Math.min(29.99, Math.max(0, v)) : 0; };
+export const curXp = () => xpOf(baseLevel());
+
+export function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify($state.snapshot(S))); } catch { /* ignore */ }
+}
+
+// ---------- plan helpers
+// Mark aimed at: the one typed for the project, else the default mark (work experiences: 100), never above what
+// the project allows (100 % for projects without bonus).
+export const defaultMark = s => Math.min(maxMark(s), P[s]?.pro ? 100 : S.mark);
+export const markOf = s => Math.min(maxMark(s), S.marks[s] ?? defaultMark(s));
+export function proCfg(s) {
+  const saved = S.pro[s] || {};
+  const c = { ...proDefaults(s), ...saved };
+  // settings saved before hours were configurable: "N days a week at work"
+  if (saved.workDays && saved.workH === undefined && c.rhythm === "part") {
+    const d = Math.min(4, Math.max(1, saved.workDays));
+    if (c.contract === "alt") Object.assign(c, { rhythm: "weeks", companyWeeks: d, schoolWeeks: 5 - d });
+    else Object.assign(c, { workH: d * 7, schoolH: Math.round((S.time.hpw * (5 - d)) / 5) });
+  }
+  return c;
+}
+export const planned = () => S.phases.flatMap(ph => ph.items);
+export const phaseIndex = () => {
+  const m = {};
+  S.phases.forEach((ph, i) => ph.items.forEach(s => (m[s] = i)));
+  return m;
+};
+export function renamePhases() {
+  S.phases.forEach((ph, i) => { if (!ph.name || /^Phase \d+$/.test(ph.name)) ph.name = `Phase ${i + 1}`; });
+}
+// Move a whole phase (its projects go with it). Default names ("Phase 3") follow the new order.
+export function movePhase(from, to) {
+  if (from === to || to < 0 || to >= S.phases.length) return;
+  const [ph] = S.phases.splice(from, 1);
+  S.phases.splice(to, 0, ph);
+  S.phases.forEach(p => { if (/^Phase \d+$/.test(p.name)) p.name = ""; });
+  renamePhases();
+}
+export function newPhase() { return { id: uid(), name: "", weeks: null, items: [] }; }
+export function removeItem(slug) { for (const ph of S.phases) ph.items = ph.items.filter(s => s !== slug); }
+export function moveItem(slug, toPhase, toIndex = Infinity) {
+  removeItem(slug);
+  while (toPhase >= S.phases.length) S.phases.push(newPhase());
+  const items = S.phases[toPhase].items;
+  items.splice(Math.min(toIndex, items.length), 0, slug);
+  renamePhases();
+}
+
+// Add missing prerequisites (recursively) in the phases before `phaseIdx`.
+export function addWithPrereqs(slug, phaseIdx) {
+  const where = phaseIndex();
+  const need = [];
+  const cheapest = list => list.filter(s => P[s]).sort((a, b) => (P[a].h || 999) - (P[b].h || 999))[0];
+  const visit = (s, depth) => {
+    const p = P[s];
+    const anyPicks = (p.any || []).map(g => g.of.some(x => done(x) || where[x] !== undefined || need.some(n => n.s === x)) ? null : cheapest(g.of));
+    for (const r of [...p.all, ...anyPicks]) {
+      if (!r || !P[r] || done(r) || need.some(n => n.s === r)) continue;
+      if (where[r] !== undefined && where[r] < phaseIdx - depth + 1) continue;
+      if (where[r] !== undefined) removeItem(r);
+      need.push({ s: r, depth });
+      visit(r, depth + 1);
+    }
+  };
+  visit(slug, 1);
+  const maxDepth = Math.max(0, ...need.map(n => n.depth));
+  while (phaseIdx - maxDepth < 0) { S.phases.unshift(newPhase()); phaseIdx++; }
+  for (const n of need) S.phases[phaseIdx - n.depth].items.push(n.s);
+  renamePhases();
+  return need.length;
+}
+
+// ---------- save / load / import / export
+export function snapshotPlan() {
+  const snap = $state.snapshot(S);
+  const out = { app: "atelier-parcours", v: 2, saved: new Date().toISOString() };
+  for (const k of PLAN_FIELDS) out[k] = snap[k];
+  return out;
+}
+
+export function applyPlan(data) {
+  if (!data || !Array.isArray(data.phases)) throw new Error("Ce fichier ne contient pas de parcours (champ « phases » manquant).");
+  // automatic backups also carry the profile (level, validated projects), so a reset can be undone
+  if (data.profile) Object.assign(S, { level: data.profile.level ?? 0, validated: data.profile.validated || {}, coreDone: !!data.profile.coreDone });
+  const before = data.phases.reduce((a, ph) => a + (ph.items || []).length, 0);
+  const phases = cleanPhases(data.phases);
+  const after = phases.reduce((a, ph) => a + ph.items.length, 0);
+  S.name = data.name || "Parcours importé";
+  S.phases = phases;
+  S.marks = data.marks || {};
+  S.pro = data.pro || {};
+  if (data.mark) S.mark = Number(data.mark);
+  else if (data.bonus) S.mark = data.bonus === "all" ? 125 : 100;
+  if (data.dbl !== undefined) S.dbl = Number(data.dbl);
+  if (Array.isArray(data.tracked)) S.tracked = data.tracked.filter(id => TITLES.some(t => t.id === id));
+  if (data.time) S.time = { ...DEFAULT_TIME, ...data.time };
+  renamePhases();
+  return before - after; // dropped items (unknown or already validated)
+}
+
+export function parsePlan(text) {
+  return JSON.parse(String(text).replace(/^﻿/, ""));
+}
+
+export const library = $state({ items: readLib() });
+function readLib() {
+  try { return JSON.parse(localStorage.getItem(LIB_KEY) || "[]"); } catch { return []; }
+}
+function writeLib() {
+  try { localStorage.setItem(LIB_KEY, JSON.stringify($state.snapshot(library.items))); } catch { /* ignore */ }
+}
+export function saveToLibrary(name) {
+  const data = { ...snapshotPlan(), name };
+  S.name = name;
+  const i = library.items.findIndex(x => x.name === name);
+  if (i >= 0) library.items[i] = data; else library.items.unshift(data);
+  writeLib();
+}
+export function deleteFromLibrary(name) {
+  library.items = library.items.filter(x => x.name !== name);
+  writeLib();
+}
+// Keep a copy of the current parcours before replacing it.
+export function backupCurrent() {
+  const name = "Sauvegarde auto (avant remplacement)";
+  const snap = $state.snapshot(S);
+  const data = { ...snapshotPlan(), name, profile: { level: snap.level, validated: snap.validated, coreDone: snap.coreDone } };
+  library.items = [data, ...library.items.filter(x => x.name !== name)];
+  writeLib();
+}
+
+export { presets };

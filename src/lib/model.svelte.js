@@ -1,0 +1,29 @@
+// Derived values shared by the components (recomputed when the state changes).
+import { TITLES } from "./catalog.js";
+import { S, phaseIndex, baseLevel } from "./state.svelte.js";
+import { alumni } from "./alumni.js";
+import { timeline, evaluate, proStatus } from "./rules.js";
+
+class Model {
+  where = $derived.by(phaseIndex);
+  tl = $derived.by(timeline);
+  evals = $derived.by(() => Object.fromEntries(TITLES.map(t => [t.id, evaluate(t.id)])));
+  pro = $derived.by(proStatus);
+  alumni = $derived.by(() => alumni(this.tl, baseLevel()));
+  // "title:cat:slug" keys of the categories a project is actually counted in
+  used = $derived.by(() => {
+    const u = new Set();
+    for (const id of S.tracked) for (const c of this.evals[id].cats) for (const s of c.used) u.add(`${id}:${c.id}:${s}`);
+    return u;
+  });
+}
+export const M = new Model();
+
+// Small UI bus: toasts, dialogs, drag state.
+export const ui = $state({ toast: "", info: null, dialog: null, drag: null, dragPhase: null, sel: null });
+let timer;
+export function toast(msg) {
+  ui.toast = msg;
+  clearTimeout(timer);
+  timer = setTimeout(() => (ui.toast = ""), 2600);
+}

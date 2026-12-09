@@ -1,0 +1,14 @@
+# dependencies and builds
+node_modules
+dist
+dist-public
+
+# secrets and personal data: never commit
+.config/
+*.env
+src/data/me.local.json
+data/backups
+
+# local tooling
+.claude/
+.DS_Store

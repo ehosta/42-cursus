@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <defs>
+    <linearGradient id="atelier-logo-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7d8cf0"/>
+      <stop offset="1" stop-color="#4553b5"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="url(#atelier-logo-grad)"/>
+  <g stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none">
+    <path d="M10.5 29 L19 21.5 L28.5 12" />
+    <path d="M19 21.5 L27.5 29" stroke-opacity=".45" stroke-dasharray="1.5 3.2"/>
+  </g>
+  <circle cx="10.5" cy="29" r="3" fill="#fff" fill-opacity=".75"/>
+  <circle cx="19" cy="21.5" r="3" fill="#fff" fill-opacity=".9"/>
+  <circle cx="27.5" cy="29" r="2.2" fill="#fff" fill-opacity=".45"/>
+  <circle cx="28.5" cy="12" r="6" fill="#fff" fill-opacity=".22"/>
+  <circle cx="28.5" cy="12" r="3.6" fill="#fff"/>
+</svg>
