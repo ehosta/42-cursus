@@ -68,3 +68,9 @@ scripts/               synchronisation avec l’API 42
 `.github/workflows/deploy.yml` construit le site à chaque push sur `main` (ou à la main depuis l’onglet Actions) et pousse le contenu de `dist/` sur la branche `dist`. Dans le dépôt : Settings → Pages → « Deploy from a branch » → `dist`, dossier `/ (root)`.
 
 Le build de la CI est anonyme puisque `me.local.json` n’est pas dans le dépôt ; le workflow échoue si des données perso s’y retrouvent quand même.
+
+### Domaine
+
+Le site est servi sur **https://cursus.elouann.dev**. Le domaine est écrit dans `public/CNAME`, que Vite copie dans `dist/` : il doit faire partie du build, car la CI réécrit toute la branche `dist` à chaque push (un domaine saisi seulement dans les réglages GitHub disparaîtrait au build suivant). La CI échoue si `CNAME` manque.
+
+DNS : un enregistrement `CNAME` `cursus` → `<compte>.github.io` dans la zone `elouann.dev`. HTTPS est obligatoire en `.dev` (domaine HSTS) : cocher « Enforce HTTPS » dans Settings → Pages une fois le certificat émis.

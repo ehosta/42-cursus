@@ -1,5 +1,6 @@
 # Build the single-file site and publish it on the `dist` branch (GitHub Pages: Settings → Pages →
-# "Deploy from a branch" → dist / root). Runs on every push to main, or by hand from the Actions tab.
+# "Deploy from a branch" → dist / root),
+# served at https://cursus.elouann.dev (domain set by public/CNAME). Runs on every push to main, or by hand from the Actions tab.
 name: Build and publish
 
 on:
@@ -33,6 +34,10 @@ jobs:
         run: |
           if [ -e src/data/me.local.json ]; then echo "me.local.json must not be committed"; exit 1; fi
           if grep -q '"me":{"status"' dist/index.html; then echo "Personal project data found in the build"; exit 1; fi
+
+      # The custom domain lives in public/CNAME: without it in the build, Pages would drop cursus.elouann.dev.
+      - name: Check the custom domain is in the build
+        run: test -s dist/CNAME
 
       - name: Publish dist/ to the dist branch
         env:

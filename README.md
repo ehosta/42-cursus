@@ -1,5 +1,7 @@
 # Atelier parcours RNCP · 42
 
+**→ [cursus.elouann.dev](https://cursus.elouann.dev)**
+
 Un simulateur de cursus pour les étudiants de 42 après le tronc commun. Tu places des projets dans des phases, et l’atelier te dit où ça te mène : niveau atteint, titres RNCP validés, temps nécessaire, et les pièges à éviter en chemin (prérequis, évaluations difficiles à trouver, échéances d’alumnisation).
 
 Tout tourne dans ton navigateur : pas de compte, pas de serveur, tes parcours restent chez toi.
@@ -52,4 +54,4 @@ Les projets qui ne comptent pour aucun titre apparaissent avec une teinte diffé
 
 ## Développement
 
-Svelte 5 + Vite, compilé en un seul fichier `index.html` statique publié sur GitHub Pages. Pour lancer le projet, mettre à jour les données depuis l’API 42 ou comprendre les choix de modélisation : [DEVELOPER.md](DEVELOPER.md).
+Svelte 5 + Vite, compilé en un seul fichier `index.html` statique publié sur GitHub Pages ([cursus.elouann.dev](https://cursus.elouann.dev)). Pour lancer le projet, mettre à jour les données depuis l’API 42 ou comprendre les choix de modélisation : [DEVELOPER.md](DEVELOPER.md).
