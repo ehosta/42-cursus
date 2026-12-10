@@ -17,6 +17,9 @@
   <label>Évaluations par projet <input type="number" min="1" max="6" value={T.evals} onchange={num("evals", 1, 6)}></label>
   <label>Points de correction stockables <span class="hint">plafond de ton portefeuille de points</span>
     <input type="number" min="1" max="20" value={T.maxPts ?? 5} onchange={num("maxPts", 1, 20)}></label>
+  <label>Points de correction actuels <span class="hint">ceux que tu as aujourd’hui · vide = portefeuille plein</span>
+    <input type="number" min="0" max={T.maxPts ?? 5} placeholder="?" value={T.pts ?? ""}
+      onchange={e => { const n = Number(e.target.value); T.pts = e.target.value === "" || !Number.isFinite(n) ? null : Math.min(T.maxPts ?? 5, Math.max(0, Math.round(n))); }}></label>
   <label>Durée d’une évaluation (min) <span class="hint">attente et mise en place comprises</span>
     <input type="number" min="15" max="180" step="5" value={T.evalMin} onchange={num("evalMin", 15, 180)}></label>
   <label class="check"><input type="checkbox" bind:checked={T.give}> Compter aussi les évals que tu fais pour gagner les points</label>

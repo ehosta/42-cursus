@@ -68,7 +68,7 @@
   <div class="stats mono">
     <span><b>+{fmt(info.gain)}</b> XP</span>
     <span>niv. {info.lvStart.toFixed(2)} → <b>{info.lvEnd.toFixed(2)}</b></span>
-    <span title="Heures de projet + heures d’évaluation">{fmt(info.projH)} h + {fmt(info.evalH)} h évals</span>
+    <span title="Heures de projet + heures d’évaluation">{fmt(Math.round(info.projH))} h + {fmt(info.evalH)} h évals</span>
     {#if info.load > 0}
       <span class="charge {chargeCls}" title="Charge = heures à faire / heures disponibles ({Math.round(info.capacity)} h/sem)">
         <i style="width:{Math.min(100, (Number.isFinite(info.charge) ? info.charge : 1) * 100)}%"></i>

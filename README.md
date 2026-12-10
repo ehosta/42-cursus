@@ -40,7 +40,8 @@ Les projets qui ne comptent pour aucun titre apparaissent avec une teinte diffé
 
 - **Notes et bonus** : tu choisis une note par défaut (100 à 125 %). Un projet sans partie bonus reste plafonné à 100 %, d’après les notes réellement obtenues sur l’intra.
 - **Temps** : heures de projet + évaluations (3 par défaut, ×2 pour celles que tu fais pour gagner des points), réparties sur tes heures disponibles par semaine.
-- **Points de correction** : 5 au maximum en réserve. L’atelier dit combien il faudra en gagner pendant chaque phase.
+- **Avancement et difficulté** : chaque projet du parcours peut être « pas commencé », « en cours » (avec le % déjà fait) ou « plus que les évals » (avec le nombre restant) ; seules les heures restantes comptent. Un coefficient de difficulté (×1,5 pour un projet qui te fait peur, ×0,75 pour un projet facile) ajuste les heures à ton profil.
+- **Points de correction** : 5 au maximum en réserve. Indique combien tu en as aujourd’hui : l’atelier te prévient s’il t’en manque pour tes prochaines soutenances, et dit combien il faudra en gagner pendant chaque phase.
 - **Expériences pro** : stage, CDD, CDI ou alternance, à temps plein, partiel ou en semaines alternées. Les projets de groupe pendant un temps plein sont signalés.
 - **Tension des évaluations** : pour évaluer un projet, il faut avoir validé celui d’avant. L’atelier compare le nombre d’évaluateurs possibles sur le campus au nombre d’étudiants inscrits dessus, et signale les projets où trouver des évaluations risque d’être long. Sans chiffres, il se base sur la profondeur du projet dans sa branche.
 - **Alumnisation** (règles du 1er janvier 2027) : un niveau tous les 6 mois jusqu’au 17 après 3 mois de pause, un projet validé au moins tous les 8 mois, report pendant les expériences pro, +3 jours par évaluation bonus, limite des 4,5 ans. Chaque phase signale les échéances ratées. À recouper avec [alumnization.42.fr](https://alumnization.42.fr).

@@ -61,6 +61,8 @@ scripts/               synchronisation avec l’API 42
 - **Tension des évaluations** : évaluateurs possibles = étudiants du campus qui ont validé le prérequis ces 2 dernières années. Pour un choix « 1 parmi », les options s’additionnent ; pour plusieurs prérequis, le plus petit compte. Un projet post-CC sans prérequis post-CC peut être évalué par tous les post-CC (ft_transcendence rendu). « Tendu » si moins de 5 évaluateurs ou plus d’inscrits que d’évaluateurs. Sans chiffres : profondeur dans la branche (3ᵉ projet ou plus = tendu).
 - **Points de correction** : 5 au maximum (réglable). En temps plein, une seule soutenance (5 ÷ 3 évals) est couverte d’avance.
 - **Alumnisation** : décompte au 1er janvier 2027 (ou date de Transcender), 3 mois de pause, puis un niveau tous les 6 mois jusqu’au 17 à échéances fixes ; +3 jours par éval bonus (5 par niveau, 30 au total) ; un projet validé au moins tous les 8 mois (validations supposées réparties dans chaque phase) ; une échéance qui tombe pendant un contrat est reportée à au moins 60 jours après sa fin ; limite des 4,5 ans optionnelle.
+- **Avancement** (`S.prog[slug]`, sauvegardé avec le parcours) : `st` = `todo` | `wip` (`pct` fait, 50 par défaut) | `evals` (`left` évals restantes) et `coef` de difficulté. Heures de projet = estimation intra × `coef` × part restante (0 en `evals`) ; heures et points d’évals = évals restantes.
+- **Points actuels** (`S.time.pts`, vide = portefeuille plein) : utilisés pour la première phase seulement ; les suivantes partent du plafond. Points à gagner dans une phase = évals à passer − points au départ.
 - **Work Experience II** : il suffit d’avoir placé la Work Experience I dans une phase précédente.
 
 ## Publication (GitHub Pages)

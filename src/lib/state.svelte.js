@@ -17,6 +17,7 @@ export const DEFAULT_TIME = {
   freeH: 8,           // hours per week left (evenings / week-ends) during a full-time job
   evals: 3,           // evaluations needed per project
   maxPts: 5,          // correction points you can hold at most (42 caps the wallet)
+  pts: null,          // correction points you have right now (null = unknown: assume a full wallet)
   evalMin: 45,        // minutes per evaluation (incl. setup)
   give: true,         // count the evaluations you give to earn the points
 };
@@ -37,7 +38,7 @@ export const rhythmDefaults = rhythm =>
   rhythm === "part" ? { workH: 21, schoolH: Math.round((S.time.hpw * 2) / 5) } : { workH: 35, schoolH: S.time.freeH };
 
 // Fields that make up one "parcours" (what is saved, exported and imported).
-const PLAN_FIELDS = ["name", "phases", "marks", "pro", "mark", "dbl", "tracked", "time"];
+const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "mark", "dbl", "tracked", "time"];
 
 function cleanPhases(phases) {
   const seen = new Set();
@@ -65,14 +66,14 @@ function splitByDeps(ph) {
 export function fromPreset(pr) {
   const phases = cleanPhases(pr.phases).flatMap(splitByDeps).map(ph => ({ ...ph, id: uid(), name: /^Phase \d+$/.test(ph.name) ? "" : ph.name }));
   phases.forEach((ph, i) => { if (!ph.name) ph.name = `Phase ${i + 1}`; });
-  return { name: `${pr.name} (${pr.variant})`, phases, marks: {}, pro: {} };
+  return { name: `${pr.name} (${pr.variant})`, phases, marks: {}, pro: {}, prog: {} };
 }
 
 // A blank profile: no level, nothing validated, no title aimed at, an empty parcours.
 const blank = () => ({
   name: "Mon parcours",
   level: 0, validated: {}, coreDone: false, tracked: [], mark: 100, dbl: 0,
-  marks: {}, pro: {}, time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
+  marks: {}, pro: {}, prog: {}, time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
   fav: [], themes: [], hideDone: true, favOnly: false, openOnly: false, hideObsolete: false, catFilter: "", sort: "score", q: "",
   view: "plan", graph: { scope: "all", focus: null, showDone: true, highlight: true, mode: "3d", isolated: true, v: 3 },
   phases: [{ id: uid(), name: "Phase 1", weeks: null, items: [] }, { id: uid(), name: "Phase 2", weeks: null, items: [] }],
@@ -103,7 +104,7 @@ function initial() {
       alumni: { ...ALUMNI_DEFAULT, ...(saved.alumni || {}) },
       // v3: 3D (free flight) becomes the default view once for everyone
       graph: saved.graph?.v === 3 ? { ...base.graph, ...saved.graph } : { ...base.graph, ...(saved.graph || {}), mode: "3d", v: 3 },
-      marks: saved.marks || {}, pro: saved.pro || {},
+      marks: saved.marks || {}, pro: saved.pro || {}, prog: saved.prog || {},
       phases: cleanPhases(saved.phases),
     });
     delete base.example;
@@ -133,6 +134,7 @@ export function setValidated(slug, on, mark = 100) {
   S.validated[slug] = Math.min(maxMark(slug), Math.max(50, Number(mark) || 100));
   for (const ph of S.phases) if (ph.items.includes(slug)) ph.items = ph.items.filter(s => s !== slug);
   delete S.marks[slug];
+  delete S.prog[slug];
 }
 
 // Starting level typed by the user (0–29.99); everything projects from its XP.
@@ -229,6 +231,7 @@ export function applyPlan(data) {
   S.phases = phases;
   S.marks = data.marks || {};
   S.pro = data.pro || {};
+  S.prog = data.prog || {};
   if (data.mark) S.mark = Number(data.mark);
   else if (data.bonus) S.mark = data.bonus === "all" ? 125 : 100;
   if (data.dbl !== undefined) S.dbl = Number(data.dbl);

@@ -2,7 +2,7 @@
   import { P, fmt, teamTxt, maxMark, bonusTxt } from "../lib/catalog.js";
   import { S, moveItem, removeItem, addWithPrereqs, proCfg, proDefaults, rhythmDefaults, defaultMark } from "../lib/state.svelte.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
-  import { gainOf, evalHours, issuesFor, proCapacity, CONTRACTS, RHYTHMS } from "../lib/rules.js";
+  import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, RHYTHMS, STAGES, stageOf, coefOf, pctOf, evalsLeft } from "../lib/rules.js";
   import Tags from "./Tags.svelte";
 
   let { slug, i, lvStart } = $props();
@@ -29,13 +29,27 @@
     const n = Number(e.target.value);
     setCfg(key, e.target.value === "" || !Number.isFinite(n) ? proDefaults(slug)[key] : Math.min(max, Math.max(min, Math.round(n))));
   };
+  const st = $derived(stageOf(slug));
+  // progress / difficulty of this project; default values are not stored
+  function setProg(key, v) {
+    const next = { ...(S.prog[slug] || {}), [key]: v };
+    if (v === null || v === undefined || v === "") delete next[key];
+    if (next.st === "todo") delete next.st;
+    if (next.coef === 1) delete next.coef;
+    if (Object.keys(next).length) S.prog[slug] = next; else delete S.prog[slug];
+  }
+  const numProg = (key, min, max, step = 1) => e => {
+    const n = Number(String(e.target.value).replace(",", "."));
+    setProg(key, e.target.value === "" || !Number.isFinite(n) ? null : Math.min(max, Math.max(min, Math.round(n / step) * step)));
+  };
+
   function fix() {
     const n = addWithPrereqs(slug, M.where[slug]);
     toast(n ? `${n} prérequis ajouté${n > 1 ? "s" : ""}` : "Rien à ajouter");
   }
 </script>
 
-<div class="item {level}" class:pro={p.pro} class:obsolete={p.obsolete} data-slug={slug} draggable="true"
+<div class="item {level} st-{st}" class:pro={p.pro} class:obsolete={p.obsolete} data-slug={slug} draggable="true"
   ondragstart={e => { ui.drag = slug; e.dataTransfer.setData("text/plain", slug); e.dataTransfer.effectAllowed = "move"; }}
   ondragend={() => (ui.drag = null)} role="listitem">
   <div class="row1">
@@ -43,7 +57,7 @@
     <span class="xp mono">+{fmt(gainOf(slug))}</span>
   </div>
   <div class="meta mono">
-    {#if p.h}<span title="Heures de projet + heures d’évaluation">{p.h} h + {fmt(evalHours(slug))} h</span>{/if}
+    {#if p.h}<span title="Heures de projet restantes (estimation intra × difficulté, moins ce qui est fait) + heures d’évaluation">{fmt(Math.round(projHours(slug)))} h + {fmt(evalHours(slug))} h</span>{/if}
     {#if !p.pro}<span>{teamTxt(p.team)}</span>{/if}
     {#if p.lvl}<span>niv. {p.lvl}+</span>{/if}
     <label class="mark" class:custom title="{bonusTxt(slug)} Vide = selon ta règle de bonus (Réglages).">
@@ -72,6 +86,25 @@
         <input type="number" min="0" max="60" value={cfg.schoolH} onchange={num("schoolH", 0, 60)}></label>
       <label class="f"><span>Durée (mois)</span><input type="number" min="1" max="36" value={cfg.months} onchange={num("months", 1, 36)}></label>
       <p class="cap">≈ {Math.round(proCapacity(cfg))} h/sem pour l’école en moyenne{cfg.rhythm === "weeks" ? ` (${S.time.hpw} h les semaines d’école)` : ""}</p>
+    </div>
+  {/if}
+
+  {#if !p.pro}
+    <div class="prog">
+      <select aria-label="Avancement de {p.name}" value={st} onchange={e => setProg("st", e.target.value)}>
+        {#each Object.entries(STAGES) as [k, l]}<option value={k}>{l}</option>{/each}
+      </select>
+      {#if st === "wip"}
+        <label title="Part du projet déjà faite : seules les heures restantes comptent">
+          <input class="mono" type="number" min="0" max="95" step="5" value={pctOf(slug)} onchange={numProg("pct", 0, 95)}> % fait</label>
+      {:else if st === "evals"}
+        <label title="Évaluations qu’il te reste à passer (chacune coûte un point de correction)">
+          <input class="mono" type="number" min="0" max={S.time.evals} step="1" value={evalsLeft(slug)} onchange={numProg("left", 0, S.time.evals)}> éval{evalsLeft(slug) > 1 ? "s" : ""} restante{evalsLeft(slug) > 1 ? "s" : ""}</label>
+      {/if}
+      {#if st !== "evals"}
+        <label class="coef" class:custom={coefOf(slug) !== 1} title="Difficulté pour toi : multiplie les heures du projet (1 = estimation de l’intra, 1,5 = 50 % de temps en plus, 0,75 = plus rapide)">
+          diff. ×<input class="mono" type="number" min="0.25" max="5" step="0.25" value={coefOf(slug)} onchange={numProg("coef", 0.25, 5, 0.05)}></label>
+      {/if}
     </div>
   {/if}
 
@@ -112,6 +145,14 @@
   .mark input::-webkit-inner-spin-button, .mark input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0 }
   .mark input:hover, .mark input:focus { border-color: var(--line); background: var(--surface) }
   .mark.custom input { color: var(--accent); font-weight: 600 }
+  .prog { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 11.5px; color: var(--muted) }
+  .prog select { font-size: 11.5px; padding: 1px 4px; max-width: 150px }
+  .prog label { display: inline-flex; align-items: center; gap: 3px }
+  .prog input { width: 44px; font-size: 11.5px; padding: 1px 4px; text-align: right }
+  .prog .coef { margin-left: auto }
+  .prog .coef.custom input { color: var(--accent); font-weight: 600 }
+  .st-wip { border-left: 3px solid color-mix(in srgb, var(--accent) 55%, var(--line)) }
+  .st-evals { border-left: 3px solid color-mix(in srgb, var(--warn) 70%, var(--line)) }
   .cfg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 11.5px; color: var(--muted); margin-top: 4px; padding: 8px 10px;
     background: color-mix(in srgb, var(--surface) 60%, transparent); border-radius: var(--r-sm) }
   .sel { grid-column: 1 / -1; display: flex; gap: 6px }

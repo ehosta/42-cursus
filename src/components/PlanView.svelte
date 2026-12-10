@@ -18,7 +18,7 @@
     backupCurrent();
     S.phases = [newPhase(), newPhase()];
     S.name = "Nouveau parcours";
-    S.marks = {}; S.pro = {};
+    S.marks = {}; S.pro = {}; S.prog = {};
     renamePhases();
   }
 </script>

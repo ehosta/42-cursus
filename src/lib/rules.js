@@ -5,9 +5,23 @@ import { S, markOf, proCfg, planned, phaseIndex, curXp } from "./state.svelte.js
 export const gainOf = s => (P[s].xp * markOf(s)) / 100;
 const doneXp = s => (P[s].xp * doneMark(s)) / 100;
 
-// Hours spent on evaluations for one project: the ones you receive, plus the ones you give to earn the points.
-export const evalHours = s => (P[s].pro ? 0 : (S.time.evals * S.time.evalMin * (S.time.give ? 2 : 1)) / 60);
-export const loadOf = s => (P[s].h || 0) + evalHours(s);
+// Per-project progress and difficulty, set on each planned project (S.prog[slug]):
+//   st: "todo" (not started) | "wip" (in progress, pct done) | "evals" (only evaluations left, `left` of them)
+//   coef: your own difficulty multiplier on the project hours (1 = the intra estimate)
+export const STAGES = { todo: "Pas commencé", wip: "En cours", evals: "Plus que les évals" };
+const progOf = s => S.prog?.[s] || {};
+export const stageOf = s => (P[s]?.pro ? "todo" : progOf(s).st || "todo");
+export const coefOf = s => { const c = Number(progOf(s).coef); return Number.isFinite(c) && c > 0 ? c : 1; };
+export const pctOf = s => Math.min(95, Math.max(0, Number(progOf(s).pct ?? 50) || 0));
+export const evalsLeft = s => (P[s].pro ? 0 : stageOf(s) === "evals" ? Math.min(S.time.evals, Math.max(0, Math.round(Number(progOf(s).left ?? S.time.evals) || 0))) : S.time.evals);
+// Project hours still to spend: estimate × difficulty, minus what's done.
+export function projHours(s) {
+  const h = (P[s].h || 0) * coefOf(s), st = stageOf(s);
+  return st === "evals" ? 0 : st === "wip" ? h * (1 - pctOf(s) / 100) : h;
+}
+// Hours spent on evaluations still to come: the ones you receive, plus the ones you give to earn the points.
+export const evalHours = s => (P[s].pro ? 0 : (evalsLeft(s) * S.time.evalMin * (S.time.give ? 2 : 1)) / 60);
+export const loadOf = s => projHours(s) + evalHours(s);
 
 export const CONTRACTS = { stage: "Stage", cdd: "CDD", cdi: "CDI", alt: "Alternance" };
 export const RHYTHMS = { full: "Temps plein", part: "Temps partiel", weeks: "Semaines alternées" };
@@ -56,7 +70,7 @@ export function timeline() {
     const projects = ph.items.filter(s => !P[s].pro);
     const work = workOf(ph.items);
     const capacity = work ? work.cap : t.hpw;
-    const projH = projects.reduce((a, s) => a + (P[s].h || 0), 0);
+    const projH = projects.reduce((a, s) => a + projHours(s), 0);
     const evalH = projects.reduce((a, s) => a + evalHours(s), 0);
     const load = projH + evalH;
     const need = capacity > 0 ? load / capacity : load > 0 ? Infinity : 0;
@@ -71,18 +85,20 @@ export function timeline() {
     weeksSoFar += weeks;
     const to = addWeeks(start, weeksSoFar);
     const groups = projects.filter(s => isGroup(P[s]));
-    const points = projects.length * t.evals;
-    // You can't hold more than maxPts correction points: only `stock` projects can be defended on saved points,
-    // the others need points earned (by correcting) during the phase itself.
+    const points = projects.reduce((a, s) => a + evalsLeft(s), 0);
+    // You can't hold more than maxPts correction points. The first phase starts with the points you have now (if set),
+    // later ones are assumed to start with a full wallet; the rest must be earned (by correcting) during the phase.
     const maxPts = t.maxPts ?? 5, stock = Math.floor(maxPts / t.evals);
-    const toEarn = Math.max(0, projects.length - stock) * t.evals;
+    const nowPts = t.pts === null || t.pts === undefined || t.pts === "" ? null : Math.min(maxPts, Math.max(0, Number(t.pts) || 0));
+    const have = i === 0 && nowPts !== null ? nowPts : maxPts;
+    const toEarn = Math.max(0, points - have);
 
     const advice = [];
     if (work?.full) {
       advice.push(`Temps plein (${work.workH} h/sem en entreprise) : tu ne peux pas venir à l’école. Termine et fais corriger tes projets avant le début, ou garde des projets solo pour tes ~${work.schoolH} h/sem libres.`);
-      if (projects.length) advice.push(toEarn
-        ? `${projects.length} projet${projects.length > 1 ? "s" : ""} × ${t.evals} évals = ${points} points, mais tu ne peux en stocker que ${maxPts} : arrive avec ${Math.min(maxPts, points)} points (${stock} projet${stock > 1 ? "s" : ""} couvert${stock > 1 ? "s" : ""}) et prévois d’en gagner ${toEarn} en corrigeant pendant la phase (soirs, week-ends, congés).`
-        : `${projects.length} projet × ${t.evals} évals : arrive avec ${points} points de correction (max ${maxPts} stockables) et cale la soutenance sur tes congés ou le week-end.`);
+      if (points) advice.push(toEarn
+        ? `${points} évals à passer dans cette phase, mais tu ${have < maxPts ? `n’as que ${have} points` : `ne peux stocker que ${maxPts} points`} : prévois d’en gagner ${toEarn} en corrigeant pendant la phase (soirs, week-ends, congés).`
+        : `${points} évals à passer : arrive avec ${points} points de correction (max ${maxPts} stockables) et cale la soutenance sur tes congés ou le week-end.`);
       if (groups.length) advice.push(`Évite les projets de groupe ici (${groups.map(nameOf).join(", ")}) : déplace-les avant ou après.`);
     } else if (work?.rhythm === "weeks") {
       advice.push(`Alternance ${work.companyWeeks} sem. en entreprise / ${work.schoolWeeks} sem. à l’école : ~${work.schoolH} h/sem de projets pendant les semaines en entreprise, ${t.hpw} h/sem à l’école, soit ~${Math.round(capacity)} h/sem en moyenne. Cale soutenances, évals et travail de groupe sur tes semaines d’école.`);
@@ -94,11 +110,17 @@ export function timeline() {
       if (groups.length) advice.push(`Projets de groupe (${groups.map(nameOf).join(", ")}) : vérifie que ton équipe est dispo sur tes jours d’école.`);
       if (projects.length) advice.push(`Garde ${t.evals} points d’avance pour la prochaine soutenance (${maxPts} max stockables) : corrige au fil de l’eau plutôt que tout à la fin.`);
     }
+    // Points you have right now vs the next defenses (first phase only, when the current points are set).
+    if (i === 0 && nowPts !== null && !work?.full) {
+      const ready = projects.filter(s => stageOf(s) === "evals");
+      const soon = ready.length ? ready.reduce((a, s) => a + evalsLeft(s), 0) : projects.length ? evalsLeft(projects[0]) : 0;
+      if (soon > nowPts) advice.push(`Tu as ${nowPts} point${nowPts > 1 ? "s" : ""} de correction : ${ready.length ? `tes projets en attente d’évals en demandent ${soon}` : `ta prochaine soutenance en demande ${soon}`}. Corrige ${soon - nowPts} fois avant de les lancer.`);
+    }
     if (work && Number(work.workH) + Number(work.schoolH) > 55) advice.push(`${Number(work.workH) + Number(work.schoolH)} h/sem au total (entreprise + école) pendant les semaines de travail : c’est beaucoup sur plusieurs mois, garde du temps de repos.`);
     if (charge > 1.05 && Number.isFinite(charge)) advice.push(`Surcharge : il faudrait ~${Math.ceil(need)} semaines pour tout finir. Allonge la phase ou retire un projet.`);
     if (!Number.isFinite(charge)) advice.push(`Aucune heure dispo dans cette phase : déplace les projets.`);
 
-    return { i, work, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from, to, groups, points, toEarn, advice };
+    return { i, work, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from, to, groups, points, have, toEarn, advice };
   });
 }
 
