@@ -38,7 +38,7 @@ Les projets qui ne comptent pour aucun titre apparaissent avec une teinte diffé
 
 ### Les règles prises en compte
 
-- **Notes et bonus** : tu choisis une note par défaut (100 à 125 %). Un projet sans partie bonus reste plafonné à 100 %, d’après les notes réellement obtenues sur l’intra. Les bonus des rushes ne rapportent pas d’XP.
+- **Notes et bonus** : tu choisis une note par défaut (100 à 125 %). Un projet sans partie bonus reste plafonné à 100 %, d’après les notes réellement obtenues sur l’intra.
 - **Temps** : heures de projet + évaluations (3 par défaut, ×2 pour celles que tu fais pour gagner des points), réparties sur tes heures disponibles par semaine.
 - **Points de correction** : 5 au maximum en réserve. L’atelier dit combien il faudra en gagner pendant chaque phase.
 - **Expériences pro** : stage, CDD, CDI ou alternance, à temps plein, partiel ou en semaines alternées. Les projets de groupe pendant un temps plein sont signalés.

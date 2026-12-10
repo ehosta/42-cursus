@@ -36,7 +36,7 @@
 <div class="valid" class:on={done(slug)}>
   <label><input type="checkbox" checked={done(slug)} onchange={e => setValidated(slug, e.currentTarget.checked)}> Déjà validé</label>
   {#if done(slug)}
-    <label>avec <input class="mono" type="number" min="50" max={p.rush ? 125 : maxMark(slug)} step="1" value={doneMark(slug)}
+    <label>avec <input class="mono" type="number" min="50" max={maxMark(slug)} step="1" value={doneMark(slug)}
       onchange={e => setValidated(slug, true, e.currentTarget.value)}> %</label>
     <span class="muted">compte pour les titres RNCP et les prérequis, pas pour le niveau (déjà dans ton niveau de départ)</span>
   {/if}

@@ -130,7 +130,7 @@ export function setCoreDone(on) {
 // Mark a project as validated (with its mark) or not. A validated project leaves the plan.
 export function setValidated(slug, on, mark = 100) {
   if (!on) { delete S.validated[slug]; return; }
-  S.validated[slug] = Math.min(P[slug]?.rush ? 125 : maxMark(slug), Math.max(50, Number(mark) || 100)); // a rush keeps its real mark
+  S.validated[slug] = Math.min(maxMark(slug), Math.max(50, Number(mark) || 100));
   for (const ph of S.phases) if (ph.items.includes(slug)) ph.items = ph.items.filter(s => s !== slug);
   delete S.marks[slug];
 }

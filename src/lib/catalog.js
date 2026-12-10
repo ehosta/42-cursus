@@ -78,7 +78,6 @@ for (const [slug, p] of Object.entries(P)) {
   p.slug = slug;
   p.core = CORE.test(slug);
   p.extra = !p.pro && !p.core && !MEMBER[slug]; // counts for no RNCP title: still XP, shown apart
-  p.rush = /(^|-)rushes(-|$)/.test(slug); // rushes have bonus marks, but the bonus gives no extra XP
   p.themes = p.pro ? ["Expérience pro"] : THEMES.filter(([, re]) => re.test(p.name) || re.test(slug)).map(([n]) => n);
 }
 
@@ -100,9 +99,8 @@ export const done = s => !!P[s] && (store().validated[s] !== undefined || (P[s].
 export const doneMark = s => store().validated[s] ?? 100;
 // Highest mark a project can count for: 125 if it has a bonus part (measured on real marks by scripts/sync-bonus.mjs),
 // 100 otherwise. Work experiences go up to 125; a project never measured is assumed to allow bonus.
-export const maxMark = s => (P[s]?.pro ? 125 : P[s]?.rush ? 100 : P[s]?.bonus?.max ?? 125);
+export const maxMark = s => (P[s]?.pro ? 125 : P[s]?.bonus?.max ?? 125);
 export function bonusTxt(s) {
-  if (P[s]?.rush) return "Rush : les bonus ne rapportent pas d’XP, la note compte pour 100 % au maximum.";
   return maxMark(s) > 100 ? "Note max : 125 %." : "Pas de bonus sur ce projet : note plafonnée à 100 %.";
 }
 export const CORE_IDS = () => Object.values(P).filter(p => p.core).map(p => p.slug);
