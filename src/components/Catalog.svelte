@@ -1,6 +1,6 @@
 <script>
   import { P, TITLES, MEMBER, THEMES, SHORT, CAT_LABEL, TENSION, done, doneMark, fmtK, teamTxt, bonusTxt, maxMark, evalTension, tensionTxt } from "../lib/catalog.js";
-  import { S, planned, newPhase, renamePhases, setValidated } from "../lib/state.svelte.js";
+  import { S, planned, newPhase, renamePhases, setValidated, addJob } from "../lib/state.svelte.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
   import { gainOf, issuesFor } from "../lib/rules.js";
   import { slide } from "svelte/transition";
@@ -41,6 +41,7 @@
 
   function add(slug) {
     if (!S.phases.length) S.phases.push(newPhase());
+    if (P[slug].template) { addJob(S.phases.length - 1); toast(`Emploi ajouté à ${S.phases.at(-1).name}`); return; }
     S.phases.at(-1).items.push(slug);
     renamePhases();
     toast(`${P[slug].name} ajouté à ${S.phases.at(-1).name}`);
@@ -89,7 +90,7 @@
         ondragend={() => (ui.drag = null)} role="listitem">
         <div class="row1">
           <button type="button" class="nm" onclick={() => (ui.info = p.slug)}>{p.name}</button>
-          <span class="xp mono">{fmtK(gainOf(p.slug))}</span>
+          {#if !p.job}<span class="xp mono">{fmtK(gainOf(p.slug))}</span>{/if}
         </div>
         <div class="meta">
           {#if p.h}<span>{p.h} h</span>{/if}
@@ -97,6 +98,7 @@
           {#if p.lvl}<span>niv. {p.lvl}+</span>{/if}
           {#if p.core}<span class="pill info">tronc commun</span>{/if}
           {#if !isDone && ["none", "tight"].includes(evalTension(p.slug)?.lvl)}<span class="tense" title={tensionTxt(evalTension(p.slug))}>{TENSION[evalTension(p.slug).lvl]}</span>{/if}
+          {#if p.job}<span class="hors" title="Ne compte pour aucun titre RNCP ni pour l’alumnisation">hors RNCP · sans note · ajoutable à volonté</span>{/if}
           {#if p.extra}<span class="hors" title="Ne compte pour aucun titre RNCP, mais rapporte de l’XP">hors RNCP</span>{/if}
           {#if !p.pro && maxMark(p.slug) <= 100 && S.mark > 100}<span class="cap" title={bonusTxt(p.slug)}>max 100 %</span>{/if}
           {#if p.obsolete}<span class="pill bad" title={p.obsoleteWhy}>obsolète</span>{/if}
@@ -107,9 +109,9 @@
         <Tags slug={p.slug} />
         <div class="acts">
           <button type="button" class="act star" class:on={fav} aria-pressed={fav} aria-label="Favori" title="Favori" onclick={() => toggleFav(p.slug)}>{fav ? "★" : "☆"}</button>
-          <button type="button" class="act chk" class:on={isDone} aria-pressed={isDone} aria-label="{p.name} validé"
+          {#if !p.job}<button type="button" class="act chk" class:on={isDone} aria-pressed={isDone} aria-label="{p.name} validé"
             title={isDone ? "Validé : cliquer pour annuler" : "Marquer comme déjà validé"}
-            onclick={() => { const was = isDone, inP = inPlan; setValidated(p.slug, !was); toast(was ? `${p.name} n’est plus validé` : `${p.name} marqué validé${inP ? " et retiré du parcours" : ""}`); }}>✓</button>
+            onclick={() => { const was = isDone, inP = inPlan; setValidated(p.slug, !was); toast(was ? `${p.name} n’est plus validé` : `${p.name} marqué validé${inP ? " et retiré du parcours" : ""}`); }}>✓</button>{/if}
           {#if !inPlan && !isDone}
             <button type="button" class="act add" aria-label="Ajouter {p.name} à la dernière phase" title="Ajouter à la dernière phase" onclick={() => add(p.slug)}>+</button>
           {/if}

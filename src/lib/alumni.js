@@ -15,7 +15,7 @@ export const dayTxt = d => d.toLocaleDateString("fr-FR", { day: "numeric", month
 
 // Contracts pause the clocks: [start, end] of every work experience on the timeline.
 function workWindows(tl, sched) {
-  if (sched) return sched.filter(e => e.kind === "pro").map(e => [e.start, e.end]).sort((a, b) => a[0] - b[0]);
+  if (sched) return sched.filter(e => e.kind === "pro" && !e.job).map(e => [e.start, e.end]).sort((a, b) => a[0] - b[0]);
   return tl.filter(t => t.work).map(t => [t.from, new Date(+t.from + Math.round(t.work.weeks * 7) * DAY)]);
 }
 
@@ -77,7 +77,7 @@ export function alumni(tl, baseLevel, sched = null) {
   // 8-month XP rule: each project counts as validated at its estimated end (see schedule() in rules.js);
   // without a schedule, validations are spread evenly inside each phase
   const events = [];
-  if (sched) for (const e of sched) { if (P[e.slug].xp > 0 || P[e.slug].pro) events.push({ s: e.slug, d: e.end }); }
+  if (sched) for (const e of sched) { if (!P[e.slug].job && (P[e.slug].xp > 0 || P[e.slug].pro)) events.push({ s: e.slug, d: e.end }); }
   else for (const t of tl) {
     const items = S.phases[t.i].items.filter(s => P[s].xp > 0 || P[s].pro);
     items.forEach((s, j) => events.push({ s, d: new Date(+t.from + ((j + 1) / items.length) * (t.to - t.from)) }));

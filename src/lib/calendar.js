@@ -1,7 +1,7 @@
 // Calendar of the planned parcours: events built from the schedule (projects, turn-ins, work experiences), the phases
 // and the alumnization deadlines; month-grid layout and .ics export (Google Agenda, Apple Calendar, Outlook…).
 import { P, nameOf } from "./catalog.js";
-import { S, JOB_TYPES } from "./state.svelte.js";
+import { S } from "./state.svelte.js";
 import { CONTRACTS, rhythmTxt } from "./rules.js";
 import { dayTxt } from "./alumni.js";
 
@@ -16,14 +16,16 @@ const lastDay = (a, b) => { const e = day(new Date(+b - 1)); return e < day(a) ?
 export const KINDS = { project: "Projets", submit: "Rendus", pro: "Expériences pro", job: "Emplois hors RNCP", phase: "Phases", alumni: "Alumnisation" };
 export const groupOf = k => (k === "level" || k === "gap" || k === "limit" ? "alumni" : k);
 
-export function events(sched, tl, al, jobs = []) {
+export function events(sched, tl, al) {
   const out = [];
-  // jobs outside the RNCP: open-ended ones run to the end of the parcours (or 2 years from now)
-  const horizon = Math.max(Date.now() + 730 * 864e5, ...sched.map(e => +e.end), ...tl.map(t => +t.to));
-  for (const j of jobs) out.push({ id: `job-${j.job}`, kind: "job", job: j.job, start: day(j.start), end: lastDay(j.start, j.end ?? new Date(horizon)), open: !j.end,
-    title: j.name, detail: `${JOB_TYPES[j.cfg.type] || "Emploi"} hors RNCP · ${rhythmTxt(j.cfg)} · ~${Math.round(j.cap)} h/sem pour l’école${j.end ? "" : " · sans date de fin"}` });
   for (const e of sched) {
     const p = P[e.slug];
+    if (e.kind === "pro" && e.job) {
+      // a job outside the RNCP, on its own track (without an end date it runs to the end of the parcours)
+      out.push({ id: `job-${e.slug}`, kind: "job", slug: e.slug, phase: e.phase, open: e.open, start: day(e.start), end: lastDay(e.start, e.end),
+        title: p.name, detail: `${CONTRACTS[e.cfg.contract] || "Emploi"} hors RNCP · ${rhythmTxt(e.cfg)} · ~${Math.round(e.cap)} h/sem pour l’école${e.open ? " · sans date de fin" : ` · ${e.cfg.months} mois`}` });
+      continue;
+    }
     if (e.kind === "pro") {
       out.push({ id: `pro-${e.slug}`, kind: "pro", slug: e.slug, phase: e.phase, start: day(e.start), end: lastDay(e.start, e.end),
         title: p.name, detail: `${CONTRACTS[e.cfg.contract]} · ${rhythmTxt(e.cfg)} · ${e.cfg.months} mois` });

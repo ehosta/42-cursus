@@ -7,7 +7,7 @@ export const preds = s => {
   return [...p.all.map(r => ({ r, any: false })), ...(p.any || []).flatMap(g => g.of.map(r => ({ r, any: true })))]
     .filter(e => known(e.r) && e.r !== s);
 };
-const hidden = s => P[s].core || /^(work-experience-|hive-internship)/.test(s);
+const hidden = s => P[s].core || P[s].job || /^(work-experience-|hive-internship)/.test(s);
 
 export function selectNodes({ scope, focus, tracked, planned, showDone }) {
   const set = new Set();

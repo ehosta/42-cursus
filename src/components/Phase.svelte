@@ -2,7 +2,7 @@
   import { flip } from "svelte/animate";
   import { scale } from "svelte/transition";
   import { P, fmt } from "../lib/catalog.js";
-  import { S, moveItem, movePhase, renamePhases } from "../lib/state.svelte.js";
+  import { S, moveItem, movePhase, renamePhases, addJob } from "../lib/state.svelte.js";
   import { M, ui } from "../lib/model.svelte.js";
   import { monthTxt, rhythmTxt } from "../lib/rules.js";
   import { alumniAdvice } from "../lib/alumni.js";
@@ -32,7 +32,8 @@
     e.preventDefault();
     if (ui.dragPhase !== null) { movePhase(ui.dragPhase, i); ui.dragPhase = null; phaseOver = false; return; }
     const s = ui.drag || e.dataTransfer.getData("text/plain");
-    if (s && P[s]) {
+    if (s && P[s]?.template) addJob(i, over ?? ph.items.length); // the catalogue's job: a new copy each time
+    else if (s && P[s]) {
       let idx = over ?? ph.items.length;
       const cur = ph.items.indexOf(s);
       if (cur >= 0 && cur < idx) idx--;

@@ -2,7 +2,7 @@
   import { P, fmt, teamTxt, maxMark, bonusTxt } from "../lib/catalog.js";
   import { S, moveItem, removeItem, addWithPrereqs, proCfg, proDefaults, rhythmDefaults, defaultMark } from "../lib/state.svelte.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
-  import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, RHYTHMS, STAGES, stageOf, coefOf, pctOf, evalsLeft, isoDay } from "../lib/rules.js";
+  import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, PRO_CONTRACTS, JOB_CONTRACTS, RHYTHMS, STAGES, stageOf, coefOf, pctOf, evalsLeft, isoDay } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
   import Tags from "./Tags.svelte";
   import DatesEditor from "./DatesEditor.svelte";
@@ -56,28 +56,33 @@
   }
 </script>
 
-<div class="item {level} st-{st}" class:pro={p.pro} class:obsolete={p.obsolete} data-slug={slug} draggable="true"
+<div class="item {level} st-{st}" class:pro={p.pro} class:job={p.job} class:obsolete={p.obsolete} data-slug={slug} draggable="true"
   ondragstart={e => { ui.drag = slug; e.dataTransfer.setData("text/plain", slug); e.dataTransfer.effectAllowed = "move"; }}
   ondragend={() => (ui.drag = null)} role="listitem">
   <div class="row1">
-    <button type="button" class="nm" onclick={() => (ui.info = slug)}>{p.name}</button>
-    <span class="xp mono">+{fmt(gainOf(slug))}</span>
+    {#if p.job}
+      <input class="nm jobname" value={p.name} aria-label="Nom de l’emploi" onchange={e => setCfg("name", e.target.value.trim() || "Emploi")}>
+      <span class="hors" title="Ne compte pour aucun titre RNCP ni pour l’alumnisation : il réduit seulement tes heures d’école">hors RNCP</span>
+    {:else}
+      <button type="button" class="nm" onclick={() => (ui.info = slug)}>{p.name}</button>
+      <span class="xp mono">+{fmt(gainOf(slug))}</span>
+    {/if}
   </div>
   <div class="meta mono">
     {#if p.h}<span title="Heures de projet restantes (estimation intra × difficulté, moins ce qui est fait) + heures d’évaluation">{fmt(Math.round(projHours(slug)))} h + {fmt(evalHours(slug))} h</span>{/if}
     {#if !p.pro}<span>{teamTxt(p.team)}</span>{/if}
     {#if p.lvl}<span>niv. {p.lvl}+</span>{/if}
-    <label class="mark" class:custom title="{bonusTxt(slug)} Vide = selon ta règle de bonus (Réglages).">
+    {#if !p.job}<label class="mark" class:custom title="{bonusTxt(slug)} Vide = selon ta règle de bonus (Réglages).">
       <input type="number" min={p.pro ? 100 : 0} max={maxMark(slug)} step="1" placeholder={defaultMark(slug)} value={S.marks[slug] ?? ""}
         aria-label="Note visée pour {p.name}" onchange={e => setMark(e.target.value)}>%
-    </label>
+    </label>{/if}
   </div>
 
   {#if p.pro}
     <div class="cfg">
       <div class="sel">
         <select aria-label="Type de contrat" value={cfg.contract} onchange={e => setCfg("contract", e.target.value)}>
-          {#each Object.entries(CONTRACTS) as [k, l]}<option value={k}>{l}</option>{/each}
+          {#each p.job ? JOB_CONTRACTS : PRO_CONTRACTS as k}<option value={k}>{CONTRACTS[k]}</option>{/each}
         </select>
         <select aria-label="Rythme" value={cfg.rhythm} onchange={e => setCfg("rhythm", e.target.value)}>
           {#each Object.entries(RHYTHMS) as [k, l]}<option value={k}>{l}</option>{/each}
@@ -91,7 +96,12 @@
       <label class="f" title={cfg.rhythm === "weeks" ? "Heures de projets par semaine pendant les semaines en entreprise (soirs, week-ends). Les semaines d’école comptent tes heures habituelles." : "Heures par semaine que tu garderas pour les projets de l’école"}>
         <span>{cfg.rhythm === "weeks" ? "H/sem d’école en entreprise" : "H/sem pour l’école"}</span>
         <input type="number" min="0" max="60" value={cfg.schoolH} onchange={num("schoolH", 0, 60)}></label>
-      <label class="f"><span>Durée (mois)</span><input type="number" min="1" max="36" value={cfg.months} onchange={num("months", 1, 36)}></label>
+      {#if p.job}
+        <label class="f" title="Vide ou 0 = pas de date de fin"><span>Durée (mois)</span><input type="number" min="0" max="240" placeholder="sans fin" value={cfg.months || ""}
+          onchange={e => { const n = Math.round(Number(e.target.value)); setCfg("months", Number.isFinite(n) && n > 0 ? Math.min(240, n) : 0); }}></label>
+      {:else}
+        <label class="f"><span>Durée (mois)</span><input type="number" min="1" max="36" value={cfg.months} onchange={num("months", 1, 36)}></label>
+      {/if}
       <p class="cap">≈ {Math.round(proCapacity(cfg))} h/sem pour l’école en moyenne{cfg.rhythm === "weeks" ? ` (${S.time.hpw} h les semaines d’école)` : ""}</p>
     </div>
   {/if}
@@ -119,6 +129,7 @@
     <button type="button" class="when mono" class:late={sc.late} class:done={sc.done} class:set={sc.setStart || sc.setEnd} aria-expanded={editDates}
       title="Dates partagées avec le calendrier · cliquer pour les modifier" onclick={() => (editDates = !editDates)}>
       {#if sc.done}✓ terminé le {dayTxt(endDay(sc))}
+      {:else if sc.open}dès le {dayTxt(sc.start)}, sans fin
       {:else}{short(sc.start)} → {dayTxt(endDay(sc))}{#if sc.late}&nbsp;· {sc.auto ? "en retard" : "retard prévu"} {sc.late} j{:else if sc.early}&nbsp;· {sc.early} j de moins{/if}{/if}
       <span aria-hidden="true">{editDates ? "▴" : "✎"}</span>
     </button>
@@ -148,6 +159,10 @@
   .item:hover { box-shadow: var(--shadow-lift) }
   .item:active { cursor: grabbing }
   .item.obsolete .nm { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad) 60%, transparent) }
+  .item.job { background: color-mix(in srgb, var(--job) 8%, var(--surface)); border-color: color-mix(in srgb, var(--job) 30%, var(--line)) }
+  .jobname { flex: 1; min-width: 0; font-weight: 600; font-size: 13.5px; padding: 2px 6px; border-color: transparent; background: transparent }
+  .jobname:hover, .jobname:focus { border-color: var(--line); background: var(--surface) }
+  .hors { font-size: 11px; color: var(--job); white-space: nowrap }
   .item.pro { background: var(--pro-bg); border-color: color-mix(in srgb, var(--pro) 20%, var(--line)) }
   .item.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)) }
   .item.bad { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)) }

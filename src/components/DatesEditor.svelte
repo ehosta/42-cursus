@@ -45,7 +45,7 @@
         {:else}estimée d’après tes heures · change-la pour raccourcir ou rallonger{/if}
         {#if se.setEnd}<button type="button" class="reset" onclick={() => setEnd("")}>remettre</button>{/if}</p>
     {:else}
-      <p class="est">fin du contrat : {dayTxt(lastIncl(se.end))}</p>
+      <p class="est">{se.open ? "sans date de fin" : `fin du contrat : ${dayTxt(lastIncl(se.end))}`}</p>
     {/if}
     {#if stage && se.kind === "project"}
       <label><span>Avancement</span>

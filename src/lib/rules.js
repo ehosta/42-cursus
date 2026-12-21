@@ -24,7 +24,10 @@ export function projHours(s) {
 export const evalHours = s => (P[s].pro ? 0 : (evalsLeft(s) * S.time.evalMin * (S.time.give ? 2 : 1)) / 60);
 export const loadOf = s => projHours(s) + evalHours(s);
 
-export const CONTRACTS = { stage: "Stage", cdd: "CDD", cdi: "CDI", alt: "Alternance" };
+export const CONTRACTS = { stage: "Stage", cdd: "CDD", cdi: "CDI", alt: "Alternance", interim: "Intérim / extra", freelance: "Freelance", other: "Autre" };
+// contracts offered: RNCP work experiences vs jobs outside the RNCP
+export const PRO_CONTRACTS = ["stage", "cdd", "cdi", "alt"], JOB_CONTRACTS = ["cdi", "cdd", "interim", "freelance", "other"];
+export const MAX_WORK_H = 48; // legal weekly maximum in France, all employers together
 export const RHYTHMS = { full: "Temps plein", part: "Temps partiel", weeks: "Semaines alternées" };
 
 // Hours a week left for school projects during a work experience (on average over a work-study cycle).
@@ -52,17 +55,18 @@ export const monthTxt = d => d.toLocaleDateString("fr-FR", { month: "short", yea
 // ---------- Work experiences: a track of their own, next to the phases.
 // Each contract has its own dates (a start set by hand, or by default the start of the phase it is filed in) and sets
 // the hours a week left for school while it runs. Phases don't follow contracts: a project can run during a contract
-// or across two of them, and its length follows the hours available day by day (the lowest of the contracts running).
+// or across two of them, and its length follows the hours available day by day. Jobs outside the RNCP (job items, no
+// end date when months is 0) work the same way.
 function contract(s, defStart) {
   const c = proCfg(s), set = fromIso(S.prog?.[s]?.from);
   const start = +(set ?? defStart);
-  return { slug: s, name: P[s].name, start, end: start + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY, cfg: c, cap: proCapacity(c), set: !!set, defStart };
+  const end = Number(c.months) > 0 ? start + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY : Infinity;
+  return { slug: s, name: P[s].name, job: !!P[s].job, start, end, cfg: c, cap: proCapacity(c), set: !!set, defStart };
 }
-// Jobs outside the RNCP (S.jobs): same rhythms, their own dates, open-ended when no end date is set.
-const jobContracts = () => (S.jobs || []).map(j => ({ slug: `job:${j.id}`, job: j.id, name: j.name, start: +fromIso(j.from),
-  end: j.until ? +fromIso(j.until) + DAY : Infinity, cfg: { ...j, contract: j.type, workH: j.workH }, cap: proCapacity(j), set: true }));
-// Hours a week for school at time `t`.
-const capAt = (t, contracts, hpw) => contracts.reduce((cap, c) => (t >= c.start && t < c.end ? Math.min(cap, c.cap) : cap), hpw);
+// Hours a week for school at time `t`: each contract running takes away what it leaves less than your usual hours,
+// so two contracts at once add up (never below 0).
+const capAt = (t, contracts, hpw) => Math.max(0, contracts.reduce((cap, c) => (t >= c.start && t < c.end ? cap - Math.max(0, hpw - c.cap) : cap), hpw));
+const endOf = c => (Number.isFinite(c.end) ? c.end : c.start + DAY);
 // When `hours` of work started at `from` are done, day by day at the hours available then (10 years at most).
 const MAX_DAYS = 3650;
 function advance(from, hours, contracts, hpw) {
@@ -96,9 +100,9 @@ export function timeline() {
   const start = /^\d{4}-\d{2}$/.test(t.start) ? t.start : "2027-01";
   let cursor = +addWeeks(start, 0);
   // contracts with a start set by hand are known from the start; the others begin with their phase
-  const contracts = jobContracts();
+  const contracts = [];
   for (const ph of S.phases) for (const s of ph.items) if (P[s].pro && fromIso(S.prog?.[s]?.from)) contracts.push(contract(s, 0));
-  return S.phases.map((ph, i) => {
+  const tl = S.phases.map((ph, i) => {
     const projects = ph.items.filter(s => !P[s].pro);
     // A start date set by hand (ph.from) may leave a gap after the previous phase, but never overlaps it.
     const fixed = fromIso(ph.from);
@@ -113,7 +117,7 @@ export function timeline() {
     const onlyPro = !projects.length && own.length > 0;
     const natural = (advance(start0, load, contracts, t.hpw) - start0) / DAY;
     const need = natural / 7;
-    const auto = Math.ceil(onlyPro ? Math.max(...own.map(c => c.end - c.start)) / (7 * DAY) : need);
+    const auto = Math.ceil(onlyPro ? Math.max(...own.map(c => endOf(c) - c.start)) / (7 * DAY) : need);
     // length: set as dates (ph.days, from the calendar or the phase editor), as weeks (ph.weeks), or automatic
     const weeks = ph.days ? ph.days / 7 : ph.weeks || auto;
     const span = ph.days ? ph.days * DAY : Math.round(weeks * 7) * DAY;
@@ -129,7 +133,7 @@ export function timeline() {
     const sched = placePhase(i, start0, factor, contracts, own);
     const ends = sched.filter(e => e.kind === "project").map(e => +e.end);
     const from = new Date(onlyPro ? Math.min(...own.map(c => c.start)) : start0);
-    const to = new Date(onlyPro ? Math.max(...own.map(c => c.end)) : ends.length ? Math.max(start0, ...ends) : plannedTo);
+    const to = new Date(onlyPro ? Math.max(...own.map(endOf)) : ends.length ? Math.max(start0, ...ends) : plannedTo);
     const estFrom = new Date(cursor), clamped = !!fixed && +fixed < cursor;
     if (!onlyPro) cursor = +to;
     const during = overlapping(+from, +to, contracts);
@@ -169,7 +173,7 @@ export function timeline() {
     }
     if (!onlyPro && during.length && (during.length > 1 || during[0].start > +from || during[0].end < +to)) {
       const parts = during.map(c => `${c.name} du ${dateFr(new Date(Math.max(c.start, +from)))} au ${dateFr(new Date(Math.min(c.end, +to) - DAY))} (~${Math.round(c.cap)} h/sem)`);
-      advice.push(`Le rythme change pendant la phase : ${parts.join(", ")} ; le reste du temps, ${t.hpw} h/sem. Les durées des projets en tiennent compte.`);
+      advice.push(`Le rythme change pendant la phase : ${parts.join(", ")} ; le reste du temps, ${t.hpw} h/sem (plusieurs contrats en même temps se cumulent). Les durées des projets en tiennent compte.`);
     }
     if (onlyPro) advice.push("Cette phase ne contient que des contrats : ils sont posés à côté des autres phases, qui continuent pendant ce temps au rythme du contrat.");
         if (work && Number(work.workH) + Number(work.schoolH) > 55) advice.push(`${Number(work.workH) + Number(work.schoolH)} h/sem au total (entreprise + école) pendant les semaines de travail : c’est beaucoup sur plusieurs mois, garde du temps de repos.`);
@@ -178,6 +182,11 @@ export function timeline() {
 
     return { i, work, during, onlyPro, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from, to, plannedTo: new Date(onlyPro ? +to : plannedTo), sched, estFrom, setFrom: !!fixed, clamped, setLen: !!(ph.days || ph.weeks), groups, points, have, toEarn, advice };
   });
+  // Contracts without an end date (jobs) run to the end of the parcours, two years from now at least.
+  const finite = tl.flatMap(t => t.sched.filter(e => !e.open).map(e => +e.end));
+  const horizon = Math.max(Date.now() + 730 * DAY, ...finite);
+  for (const t of tl) for (const e of t.sched) if (e.open) e.end = new Date(Math.max(horizon, +e.start + DAY));
+  return tl;
 }
 
 // Estimated dates of every planned item, for the calendar and the alumnization rules. Inside a phase, projects follow
@@ -191,8 +200,6 @@ const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fromIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T00:00:00`) : null);
 export const schedule = tl => tl.flatMap(t => t.sched);
-// Jobs outside the RNCP, for the calendar (their own track).
-export const jobsSched = () => jobContracts().map(c => ({ slug: c.slug, job: c.job, kind: "job", name: c.name, start: new Date(c.start), end: Number.isFinite(c.end) ? new Date(c.end) : null, cfg: c.cfg, cap: c.cap }));
 // Items of phase i from `from` (ms): projects one after the other at the hours available, times `factor` (the phase's
 // planned length over the time the work needs); contracts at their own dates.
 function placePhase(i, from, factor, contracts, own) {
@@ -234,8 +241,8 @@ function placePhase(i, from, factor, contracts, own) {
       work: workOf(during), rate: avgCap(start, end, contracts, hpw) });
     cur = Math.max(cur, end); // the next project starts when this one ends (never before the previous ones)
   }
-  for (const c of own) out.push({ slug: c.slug, phase: i, kind: "pro", start: new Date(c.start), end: new Date(c.end), cfg: c.cfg, cap: c.cap,
-    estStart: new Date(c.set ? from : c.defStart), setStart: c.set });
+  for (const c of own) out.push({ slug: c.slug, phase: i, kind: "pro", job: c.job, open: !Number.isFinite(c.end), start: new Date(c.start),
+    end: new Date(endOf(c)), cfg: c.cfg, cap: c.cap, estStart: new Date(c.set ? from : c.defStart), setStart: c.set });
   return out;
 }
 
@@ -254,6 +261,8 @@ export function issuesFor(slug, idx, where, lvStart, phaseInfo, sched = null) {
       out.push({ kind: "warn", text: `Commence le ${dateFr(me.start)} alors que ${nameOf(r)} se termine le ${dateFr(new Date(+endOf(r) - 1))} : décale-le après.` });
     }
   }
+  if (sched && p.pro) out.push(...contractIssues(slug, sched));
+  if (p.job) return out; // a job has no prerequisites, level or evaluations
   const ok = s => done(s) || (where[s] !== undefined && where[s] < idx);
   for (const s of p.all.filter(s => !ok(s))) {
     if (where[s] === idx) out.push({ kind: "warn", text: `${nameOf(s)} est dans la même phase : il doit être validé avant.` });
@@ -279,6 +288,33 @@ export function issuesFor(slug, idx, where, lvStart, phaseInfo, sched = null) {
       : w.rhythm === "weeks" ? "Projet de groupe en alternance : avance-le pendant tes semaines d’école."
       : "Projet de groupe pendant un temps partiel : coordonne-toi bien." });
   }
+  return out;
+}
+
+// Realistic limits between contracts running at the same time (work experiences and jobs outside the RNCP).
+function contractIssues(slug, sched) {
+  const me = sched.find(e => e.slug === slug && e.kind === "pro");
+  if (!me) return [];
+  const out = [], kindOf = e => e.cfg.contract;
+  const overlap = (a, b) => Math.min(+a.end, +b.end) - Math.max(+a.start, +b.start) >= DAY;
+  const others = sched.filter(e => e.kind === "pro" && e.slug !== slug && overlap(e, me));
+  const isAlt = e => kindOf(e) === "alt";
+  const isEmployee = e => ["cdi", "cdd", "interim"].includes(kindOf(e));
+  const when = o => `du ${dateFr(new Date(Math.max(+o.start, +me.start)))} au ${dateFr(new Date(Math.min(+o.end, +me.end) - DAY))}`;
+  for (const o of others) {
+    const n = nameOf(o.slug);
+    if (isAlt(me) && isAlt(o)) out.push({ kind: "bad", text: `Deux alternances en même temps (${n}, ${when(o)}) : impossible.` });
+    else if ((isAlt(me) && isEmployee(o)) || (isEmployee(me) && isAlt(o)))
+      out.push({ kind: "bad", text: `Alternance et ${CONTRACTS[isAlt(me) ? kindOf(o) : kindOf(me)]} en même temps (${n}, ${when(o)}) : une alternance est déjà ton contrat de travail, pas de CDI, CDD ou intérim à côté.` });
+    else if (me.cfg.rhythm === "full" && o.cfg.rhythm === "full") out.push({ kind: "bad", text: `Deux temps pleins en même temps (${n}, ${when(o)}) : impossible.` });
+  }
+  // weekly work hours of every contract running together, at the worst moment
+  let peak = 0, peakAt = null;
+  for (const t of [me, ...others].map(e => +e.start).filter(t => t >= +me.start && t < +me.end)) {
+    const h = [me, ...others].filter(e => t >= +e.start && t < +e.end).reduce((a, e) => a + (Number(e.cfg.workH) || 0), 0);
+    if (h > peak) { peak = h; peakAt = t; }
+  }
+  if (others.length && peak > MAX_WORK_H) out.push({ kind: "bad", text: `${peak} h/sem de travail cumulées à partir du ${dateFr(new Date(peakAt))} : la limite légale est de ${MAX_WORK_H} h, tous employeurs confondus.` });
   return out;
 }
 

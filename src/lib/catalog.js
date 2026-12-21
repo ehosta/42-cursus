@@ -171,3 +171,16 @@ export function tensionTxt(t) {
     : `Personne à ${CAMPUS} n’a validé ${t.from ? t.from.map(nameOf).join(" ou ") : "le projet d’avant"} ces 2 dernières années : pas d’évaluateur sur place.`;
   return `${head} ${t.D} étudiant${t.D > 1 ? "s" : ""} dessus en ce moment.`;
 }
+
+// Jobs outside the RNCP: one catalogue entry ("job") that can be added to the parcours any number of times. Each copy is
+// an item of its own (job-xxxx) with no mark and no XP: it counts for no title and not for the alumnization clocks, it
+// only takes hours away from school while it runs. Its name and contract are set on its card (state: S.pro[slug]).
+const JOB_BASE = { xp: 0, lvl: null, all: [], any: [], h: null, team: [1, 1], obj: ["Expérience pro"], me: null, pro: true, job: true, kind: "job",
+  core: false, extra: false, themes: ["Expérience pro"],
+  desc: "Un emploi à côté de l’école (CDI, CDD, intérim, freelance…) : ne compte pour aucun titre RNCP ni pour l’alumnisation, mais prend des heures à l’école tant qu’il court. Ajoute-en autant que nécessaire." };
+P.job = { ...JOB_BASE, slug: "job", template: true, name: "Emploi hors RNCP" };
+export const isJobSlug = s => /^job-[a-z0-9]+$/.test(s || "");
+export function registerJob(slug) {
+  if (P[slug] || !isJobSlug(slug)) return;
+  P[slug] = { ...JOB_BASE, slug, get name() { return store().pro?.[slug]?.name || "Emploi"; } };
+}

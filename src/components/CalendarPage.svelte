@@ -10,7 +10,7 @@
   import { S } from "../lib/state.svelte.js";
   import DatesEditor from "./DatesEditor.svelte";
   import PhaseDates from "./PhaseDates.svelte";
-  import { isoDay, jobsSched } from "../lib/rules.js";
+  import { isoDay } from "../lib/rules.js";
   import { patchProg } from "../lib/state.svelte.js";
   import { fromIso, shiftIso, placeByDate, moveItemDates, setItemEnd, movePhaseDates, phaseOrig, setPhaseDays, layoutNow, startsNow } from "../lib/move.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
@@ -31,11 +31,11 @@
   // the selected event, kept up to date when its dates change
   const ev = $derived(sel ? all.find(e => e.id === sel.id) ?? sel : null);
   // its schedule entry (project or work experience), whose dates can be set by hand
-  const se = $derived(ev?.slug && ["project", "submit", "pro"].includes(ev.kind) ? M.sched.find(x => x.slug === ev.slug) : null);
+  const se = $derived(ev?.slug && ["project", "submit", "pro", "job"].includes(ev.kind) ? M.sched.find(x => x.slug === ev.slug) : null);
 
   // ---------- drag and drop: move a project / work experience / phase, or drag its right edge to change its end.
   // Changes apply live while dragging; on drop, a moved item goes to the phase covering its new start date.
-  const DRAGGABLE = ["project", "submit", "pro", "phase"];
+  const DRAGGABLE = ["project", "submit", "pro", "job", "phase"];
   let drag = null, dragging = $state(false), justDragged = false;
   const daysDiff = (a, b) => Math.round((day(b) - day(a)) / 864e5);
   function dateAt(x, y) {
@@ -74,7 +74,7 @@
     if (e.kind === "phase") {
       if (mode === "end") setPhaseDays(e.phase, orig.days + delta);
       else movePhaseDates(e.phase, orig, delta);
-    } else if (e.kind === "pro") patchProg(e.slug, { from: shiftIso(orig.startIso, delta) });
+    } else if (e.kind === "pro" || e.kind === "job") patchProg(e.slug, { from: shiftIso(orig.startIso, delta) });
     else if (mode === "end") {
       const end = shiftIso(orig.endIso, delta);
       setItemEnd(e.slug, end < orig.startIso ? orig.startIso : end);
@@ -91,7 +91,7 @@
   }
   const choose = e => { if (!justDragged) pick(e); };
 
-  const all = $derived(events(M.sched, M.tl, M.alumni, jobsSched()));
+  const all = $derived(events(M.sched, M.tl, M.alumni));
   const evs = $derived(all.filter(e => show[groupOf(e.kind)]));
   const range = $derived(all.length ? [all[0].start, all.reduce((m, e) => (e.end > m ? e.end : m), all[0].end)] : [today, today]);
 
@@ -126,7 +126,7 @@
     ? (rel ? new Date(today.getFullYear(), today.getMonth(), 1) : new Date(range[0].getFullYear(), 0, 1))
     : new Date(cur.y, rel ? cur.m : 0, 1));
   // end of the work: last project / work experience / phase (alumnization deadlines go on after the parcours)
-  const workEnd = $derived(day(new Date(Math.max(+range[0], ...M.sched.map(e => +e.end - 1), ...M.tl.map(t => +t.to - 1)))));
+  const workEnd = $derived(day(new Date(Math.max(+range[0], ...M.sched.filter(e => !e.open).map(e => +e.end - 1), ...M.tl.map(t => +t.to - 1)))));
   const tTo = $derived.by(() => {
     if (view !== "end") return new Date(tFrom.getFullYear(), tFrom.getMonth() + (view === "custom" ? nMonths : 12), 1);
     const end = rel ? new Date(workEnd.getFullYear(), workEnd.getMonth() + 1, 1) : new Date(workEnd.getFullYear() + 1, 0, 1);
@@ -312,7 +312,7 @@
             <div class="track">
               {#each lane as e (e.id)}
                 <button type="button" class="bar job" class:open={e.open} class:sel={sel?.id === e.id} style="left:{pct(e.start)}%; width:{wpct(e)}%; --c:var(--job)"
-                  title="{e.title} · {e.detail} · se règle dans Réglages" onclick={() => choose(e)}>{e.title}</button>
+                  title="{e.title} · {e.detail} · glisser pour déplacer" onpointerdown={pe => startDrag(pe, e, "move")} onclick={() => choose(e)}>{e.title}</button>
               {/each}
             </div>
           </div>
@@ -400,12 +400,7 @@
           <h3>{ev.title}</h3>
           <p class="mono when">{span(ev)}</p>
           {#if ev.detail}<p>{ev.detail}</p>{/if}
-          {#if se}<DatesEditor slug={se.slug} stage />{:else if ev.kind === "phase"}<PhaseDates i={ev.phase} />{:else if ev.kind === "job"}{@const j = S.jobs.find(x => x.id === ev.job)}
-            {#if j}<div class="jobdates">
-              <label>Début <input type="date" bind:value={j.from}></label>
-              <label>Fin <input type="date" min={j.from} bind:value={j.until}></label>
-              <button type="button" class="btn small" onclick={() => (ui.dialog = "settings")}>Rythme et heures dans Réglages</button>
-            </div>{/if}{/if}
+          {#if se}<DatesEditor slug={se.slug} stage />{:else if ev.kind === "phase"}<PhaseDates i={ev.phase} />{/if}
           <div class="acts">
             {#if ev.slug}<button type="button" class="btn small" onclick={() => (ui.info = ev.slug)}>Fiche du projet</button>{/if}
             <button type="button" class="btn small ghost" onclick={() => (sel = null)}>Fermer</button>
@@ -489,9 +484,6 @@
   .bar.alt { background: color-mix(in srgb, var(--c) 40%, var(--surface)) }
   .bar:hover { background: color-mix(in srgb, var(--c) 50%, var(--surface)); z-index: 2; overflow: visible; min-width: max-content }
   .bar.ph { background: color-mix(in srgb, var(--c) 14%, var(--surface)); box-shadow: inset 0 3px 0 var(--c); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em }
-  .jobdates { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line) }
-  .jobdates label { display: grid; grid-template-columns: 60px 1fr; align-items: center; gap: 8px; font-size: 12.5px }
-  .jobdates .btn { justify-self: start }
   .bar.job { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 14%, var(--surface)) 0 6px, color-mix(in srgb, var(--c) 24%, var(--surface)) 6px 12px) }
   .bar.job.open { mask-image: linear-gradient(90deg, #000 85%, transparent) }
   .bar.pro { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, var(--surface)) 0 6px, color-mix(in srgb, var(--c) 28%, var(--surface)) 6px 12px) }

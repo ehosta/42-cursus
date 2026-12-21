@@ -15,7 +15,7 @@ export function todo(sched, al, today = day(new Date())) {
     const name = nameOf(e.slug), end = lastDay(e);
     if (e.kind === "pro") {
       if (e.start > today) out.push({ slug: e.slug, date: day(e.start), kind: "pro", text: `Commencer ${name}` });
-      else if (end >= today) out.push({ slug: e.slug, date: end, kind: "pro", text: `${name} en cours`, note: `jusqu’au ${dayTxt(end)}` });
+      else if (!e.open && !e.job && end >= today) out.push({ slug: e.slug, date: end, kind: "pro", text: `${name} en cours`, note: `jusqu’au ${dayTxt(end)}` });
       continue;
     }
     const n = evalsLeft(e.slug);

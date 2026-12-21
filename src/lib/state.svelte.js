@@ -1,5 +1,5 @@
 // App state (Svelte 5 runes) + persistence in localStorage + saved parcours library.
-import { P, ME, FETCHED, TITLES, done, xpOf, useValidated, intraValidated, maxMark } from "./catalog.js";
+import { P, ME, FETCHED, TITLES, done, xpOf, useValidated, intraValidated, maxMark, isJobSlug, registerJob } from "./catalog.js";
 import presets from "../data/presets.json";
 
 const KEY = "atelier-parcours-v2";
@@ -30,31 +30,36 @@ export const ALUMNI_DEFAULT = { on: true, ref: "2027-01-01", pause: true, bonus:
 // Work-experience setup. rhythm: full (temps plein) | part (temps partiel) | weeks (alternance par semaines:
 // companyWeeks en entreprise puis schoolWeeks à l'école). workH: hours a week at the company; schoolH: hours a week
 // left for school projects (evenings / free days; for "weeks", during the company weeks — school weeks give S.time.hpw).
-export const proDefaults = slug => P[slug]?.kind === "alt"
+export const proDefaults = slug => P[slug]?.job
+  // a job outside the RNCP: part time by default, no end date (months 0)
+  ? { name: "Emploi", contract: "cdi", rhythm: "part", companyWeeks: 3, schoolWeeks: 1, workH: 21, schoolH: Math.round((S.time.hpw * 2) / 5), months: 0 }
+  : P[slug]?.kind === "alt"
   ? { contract: "alt", rhythm: "weeks", companyWeeks: 3, schoolWeeks: 1, workH: 35, schoolH: S.time.freeH, months: slug === "pro-alt-2" ? 24 : 12 }
   : { contract: "stage", rhythm: "full", companyWeeks: 3, schoolWeeks: 1, workH: 35, schoolH: S.time.freeH, months: 6 };
 // Sensible hours when switching rhythm: part time ≈ 3 days at work, the rest for school.
 export const rhythmDefaults = rhythm =>
   rhythm === "part" ? { workH: 21, schoolH: Math.round((S.time.hpw * 2) / 5) } : { workH: 35, schoolH: S.time.freeH };
 
-// Jobs outside the RNCP work experiences (a CDI kept alongside, a student job…): they don't count for any title or
-// for the alumnization clocks, they only take hours away from school while they run. until "" = no end date.
-export const JOB_TYPES = { cdi: "CDI", cdd: "CDD", interim: "Intérim / extra", freelance: "Freelance", other: "Autre" };
-export const newJob = () => ({ id: uid(), name: "Mon emploi", type: "cdi", rhythm: "part", workH: 21, schoolH: Math.round((S.time.hpw * 2) / 5),
-  companyWeeks: 3, schoolWeeks: 1, from: new Date().toISOString().slice(0, 10), until: "" });
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
-function cleanJobs(jobs) {
-  return (Array.isArray(jobs) ? jobs : []).filter(j => j && ISO.test(j.from || "")).map(j => ({
-    id: j.id || uid(), name: String(j.name || "Emploi"), type: j.type in JOB_TYPES ? j.type : "other",
-    rhythm: ["full", "part", "weeks"].includes(j.rhythm) ? j.rhythm : "part",
-    workH: Math.max(0, Number(j.workH) || 0), schoolH: Math.max(0, Number(j.schoolH) || 0),
-    companyWeeks: Math.max(1, Number(j.companyWeeks) || 1), schoolWeeks: Math.max(1, Number(j.schoolWeeks) || 1),
-    from: j.from, until: ISO.test(j.until || "") ? j.until : "",
-  }));
+// Jobs used to be set in Réglages (S.jobs, Dec. 2026): they become job items, filed in the first phase at their dates.
+function migrateJobs(d) {
+  if (!Array.isArray(d.jobs)) return;
+  const iso = x => /^\d{4}-\d{2}-\d{2}$/.test(x || "");
+  d.pro ||= {}; d.prog ||= {};
+  for (const j of d.jobs) {
+    if (!j || !iso(j.from)) continue;
+    const slug = `job-${String(j.id || uid()).toLowerCase().replace(/[^a-z0-9]/g, "") || uid()}`;
+    const months = iso(j.until) ? Math.max(1, Math.round((new Date(j.until) - new Date(j.from)) / (30.44 * 864e5))) : 0;
+    d.pro[slug] = { name: j.name || "Emploi", contract: ["cdi", "cdd", "interim", "freelance"].includes(j.type) ? j.type : "other",
+      rhythm: j.rhythm || "part", workH: Number(j.workH) || 0, schoolH: Number(j.schoolH) || 0,
+      companyWeeks: Number(j.companyWeeks) || 3, schoolWeeks: Number(j.schoolWeeks) || 1, months };
+    d.prog[slug] = { from: j.from };
+    if (Array.isArray(d.phases) && d.phases.length) (d.phases[0].items ||= []).push(slug);
+  }
+  delete d.jobs;
 }
 
 // Fields that make up one "parcours" (what is saved, exported and imported).
-const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "jobs", "mark", "dbl", "tracked", "time"];
+const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "mark", "dbl", "tracked", "time"];
 
 function cleanPhases(phases) {
   const seen = new Set();
@@ -64,7 +69,10 @@ function cleanPhases(phases) {
     weeks: Number(ph.weeks) > 0 ? Number(ph.weeks) : null,
     ...(/^\d{4}-\d{2}-\d{2}$/.test(ph.from || "") ? { from: ph.from } : {}),
     ...(Number(ph.days) > 0 ? { days: Math.round(Number(ph.days)) } : {}),
-    items: (ph.items || []).filter(s => P[s] && !done(s) && !seen.has(s) && seen.add(s)),
+    items: (ph.items || []).filter(s => {
+      if (isJobSlug(s)) registerJob(s); // a job item: its catalogue entry is made on the fly
+      return P[s] && !P[s].template && !done(s) && !seen.has(s) && seen.add(s);
+    }),
   }));
 }
 
@@ -84,14 +92,14 @@ function splitByDeps(ph) {
 export function fromPreset(pr) {
   const phases = cleanPhases(pr.phases).flatMap(splitByDeps).map(ph => ({ ...ph, id: uid(), name: /^Phase \d+$/.test(ph.name) ? "" : ph.name }));
   phases.forEach((ph, i) => { if (!ph.name) ph.name = `Phase ${i + 1}`; });
-  return { name: `${pr.name} (${pr.variant})`, phases, marks: {}, pro: {}, prog: {}, jobs: [] };
+  return { name: `${pr.name} (${pr.variant})`, phases, marks: {}, pro: {}, prog: {} };
 }
 
 // A blank profile: no level, nothing validated, no title aimed at, an empty parcours.
 const blank = () => ({
   name: "Mon parcours",
   level: 0, validated: {}, coreDone: false, tracked: [], mark: 100, dbl: 0,
-  marks: {}, pro: {}, prog: {}, jobs: [], time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
+  marks: {}, pro: {}, prog: {}, time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
   fav: [], themes: [], hideDone: true, favOnly: false, openOnly: false, hideObsolete: false, catFilter: "", sort: "score", q: "",
   view: "plan", graph: { scope: "all", focus: null, showDone: true, highlight: true, mode: "3d", isolated: true, v: 3 },
   // calendar page: view, event types shown, fixe / relatif, custom number of months, period shown ({ y, m } or null)
@@ -118,6 +126,7 @@ function initial() {
     // a short-lived "bonus strategy" (dec. 2026) goes back to the default mark
     if (saved.bonus && saved.mark === undefined) saved.mark = saved.bonus === "all" ? 125 : 100;
     delete saved.bonus;
+    migrateJobs(saved);
     Object.assign(base, saved, {
       coreDone: base.coreDone,
       time: { ...DEFAULT_TIME, ...(saved.time || {}) },
@@ -125,7 +134,7 @@ function initial() {
       // v3: 3D (free flight) becomes the default view once for everyone
       cal: { ...base.cal, ...(saved.cal || {}) },
       graph: saved.graph?.v === 3 ? { ...base.graph, ...saved.graph } : { ...base.graph, ...(saved.graph || {}), mode: "3d", v: 3 },
-      marks: saved.marks || {}, pro: saved.pro || {}, prog: saved.prog || {}, jobs: cleanJobs(saved.jobs),
+      marks: saved.marks || {}, pro: saved.pro || {}, prog: saved.prog || {},
       phases: cleanPhases(saved.phases),
     });
     delete base.example;
@@ -206,6 +215,15 @@ export function movePhase(from, to) {
   S.phases.forEach(p => { if (/^Phase \d+$/.test(p.name)) p.name = ""; });
   renamePhases();
 }
+// A new job item (outside the RNCP) in phase `phaseIdx`, named "Emploi", "Emploi 2"…
+export function addJob(phaseIdx, idx = Infinity) {
+  const slug = `job-${uid()}`;
+  registerJob(slug);
+  const n = planned().filter(s => P[s]?.job).length;
+  S.pro[slug] = { ...proDefaults(slug), name: n ? `Emploi ${n + 1}` : "Emploi" };
+  moveItem(slug, phaseIdx, idx);
+  return slug;
+}
 export function newPhase() { return { id: uid(), name: "", weeks: null, items: [] }; }
 export function removeItem(slug) { for (const ph of S.phases) ph.items = ph.items.filter(s => s !== slug); }
 export function moveItem(slug, toPhase, toIndex = Infinity) {
@@ -252,6 +270,7 @@ export function applyPlan(data) {
   if (!data || !Array.isArray(data.phases)) throw new Error("Ce fichier ne contient pas de parcours (champ « phases » manquant).");
   // automatic backups also carry the profile (level, validated projects), so a reset can be undone
   if (data.profile) Object.assign(S, { level: data.profile.level ?? 0, validated: data.profile.validated || {}, coreDone: !!data.profile.coreDone });
+  migrateJobs(data);
   const before = data.phases.reduce((a, ph) => a + (ph.items || []).length, 0);
   const phases = cleanPhases(data.phases);
   const after = phases.reduce((a, ph) => a + ph.items.length, 0);
@@ -260,7 +279,6 @@ export function applyPlan(data) {
   S.marks = data.marks || {};
   S.pro = data.pro || {};
   S.prog = data.prog || {};
-  S.jobs = cleanJobs(data.jobs);
   if (data.mark) S.mark = Number(data.mark);
   else if (data.bonus) S.mark = data.bonus === "all" ? 125 : 100;
   if (data.dbl !== undefined) S.dbl = Number(data.dbl);
