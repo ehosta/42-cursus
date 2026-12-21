@@ -13,9 +13,10 @@
   const totals = $derived({
     projH: M.tl.reduce((a, t) => a + t.projH, 0),
     evalH: M.tl.reduce((a, t) => a + t.evalH, 0),
-    weeks: M.tl.reduce((a, t) => a + t.weeks, 0),
+    // phases and contracts can overlap: the length is from the first start to the last end
+    weeks: M.tl.length ? (Math.max(...M.tl.map(t => +t.to)) - Math.min(...M.tl.map(t => +t.from))) / (7 * 864e5) : 0,
     over: M.tl.filter(t => t.charge > 1.05).length,
-    end: M.tl.at(-1)?.to,
+    end: M.tl.length ? new Date(Math.max(...M.tl.map(t => +t.to))) : null,
   });
   const maxLv = $derived(Math.max(22, Math.ceil(finalLv) + 1));
   const pct = lv => Math.min(100, (lv / maxLv) * 100);

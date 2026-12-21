@@ -155,7 +155,7 @@
     const vis = evs.filter(e => e.end >= tFrom && e.start < tTo);
     const projects = pack(vis.filter(e => e.kind === "project"));
     const laneOf = Object.fromEntries(projects.flatMap((l, i) => l.map(e => [e.slug, i])));
-    const phases = show.phase ? M.tl.filter(t => t.to >= tFrom && t.from < tTo).map(t => ({ t, e: all.find(e => e.id === `ph-${t.i}`) })) : [];
+    const phases = show.phase ? M.tl.filter(t => !t.onlyPro && t.to >= tFrom && t.from < tTo).map(t => ({ t, e: all.find(e => e.id === `ph-${t.i}`) })) : [];
     const ticks = [];
     for (let d = new Date(tFrom); d < tTo; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
       const m = d.getMonth();
@@ -399,7 +399,7 @@
       {/if}
       <div class="legend">
         <h4>Phases</h4>
-        {#each M.tl as t}
+        {#each M.tl.filter(t => !t.onlyPro) as t}
           <p><span class="sw" style="background:{PALETTE[t.i % PALETTE.length]}"></span>{S.phases[t.i].name}
             <span class="muted mono">{dayTxt(t.from)} → {dayTxt(t.to)}</span></p>
         {/each}

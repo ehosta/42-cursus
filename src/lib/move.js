@@ -29,7 +29,7 @@ function sortPhase(i, starts) {
 // A drag passes the phase layout and start dates from before it began (they shift while dragging).
 export function placeByDate(slug, iso, layout, starts0) {
   const d = fromIso(iso);
-  if (!d || M.where[slug] === undefined) return;
+  if (!d || M.where[slug] === undefined || P[slug]?.pro) return; // contracts live on their own track, at their own dates
   const starts = { ...(starts0 || startsNow()), [slug]: +d };
   const target = phaseAt(d, layout);
   if (target !== M.where[slug]) { moveItem(slug, target); renamePhases(); }

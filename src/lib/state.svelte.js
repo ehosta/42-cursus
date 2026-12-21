@@ -46,6 +46,8 @@ function cleanPhases(phases) {
     id: ph.id || uid(),
     name: String(ph.name || `Phase ${i + 1}`),
     weeks: Number(ph.weeks) > 0 ? Number(ph.weeks) : null,
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(ph.from || "") ? { from: ph.from } : {}),
+    ...(Number(ph.days) > 0 ? { days: Math.round(Number(ph.days)) } : {}),
     items: (ph.items || []).filter(s => P[s] && !done(s) && !seen.has(s) && seen.add(s)),
   }));
 }

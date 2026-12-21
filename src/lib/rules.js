@@ -49,18 +49,41 @@ const addWeeks = (ym, w) => {
 };
 export const monthTxt = d => d.toLocaleDateString("fr-FR", { month: "short", year: "numeric" });
 
-// Work situation of a phase: the most constraining work experience in it (least time left for school).
-function workOf(items) {
-  let work = null, weeks = 0;
-  for (const s of items) {
-    if (!P[s].pro) continue;
-    const c = proCfg(s);
-    const cap = proCapacity(c);
-    if (!work || cap < work.cap) work = { slug: s, ...c, cap, full: c.rhythm === "full" };
-    weeks = Math.max(weeks, c.months * WEEKS_PER_MONTH);
+// ---------- Work experiences: a track of their own, next to the phases.
+// Each contract has its own dates (a start set by hand, or by default the start of the phase it is filed in) and sets
+// the hours a week left for school while it runs. Phases don't follow contracts: a project can run during a contract
+// or across two of them, and its length follows the hours available day by day (the lowest of the contracts running).
+function contract(s, defStart) {
+  const c = proCfg(s), set = fromIso(S.prog?.[s]?.from);
+  const start = +(set ?? defStart);
+  return { slug: s, start, end: start + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY, cfg: c, cap: proCapacity(c), set: !!set, defStart };
+}
+// Hours a week for school at time `t`.
+const capAt = (t, contracts, hpw) => contracts.reduce((cap, c) => (t >= c.start && t < c.end ? Math.min(cap, c.cap) : cap), hpw);
+// When `hours` of work started at `from` are done, day by day at the hours available then (10 years at most).
+const MAX_DAYS = 3650;
+function advance(from, hours, contracts, hpw) {
+  let t = from, left = hours;
+  for (let k = 0; left > 1e-9 && k < MAX_DAYS; k++) {
+    const perDay = capAt(t, contracts, hpw) / 7;
+    if (perDay >= left) return t + (left / perDay) * DAY;
+    left -= perDay; t += DAY;
   }
-  if (work) work.weeks = weeks;
-  return work;
+  return t;
+}
+// Average hours a week available between a and b.
+function avgCap(a, b, contracts, hpw) {
+  if (b - a < DAY) return capAt(a, contracts, hpw);
+  let sum = 0, n = 0;
+  for (let t = a; t < b && n < MAX_DAYS; t += DAY, n++) sum += capAt(t, contracts, hpw);
+  return sum / n;
+}
+const overlapping = (a, b, contracts) => contracts.filter(c => c.start < b && c.end > a).sort((x, y) => x.start - y.start);
+// The most constraining contract of a list (least time left for school), for the advice and warnings.
+function workOf(list) {
+  let w = null;
+  for (const c of list) if (!w || c.cap < w.cap) w = { slug: c.slug, ...c.cfg, cap: c.cap, full: c.cfg.rhythm === "full", weeks: (c.end - c.start) / (7 * DAY) };
+  return w;
 }
 
 // One entry per phase with XP, levels, load, capacity, duration, dates and advice.
@@ -69,33 +92,46 @@ export function timeline() {
   const t = S.time;
   const start = /^\d{4}-\d{2}$/.test(t.start) ? t.start : "2027-01";
   let cursor = +addWeeks(start, 0);
+  // contracts with a start set by hand are known from the start; the others begin with their phase
+  const contracts = [];
+  for (const ph of S.phases) for (const s of ph.items) if (P[s].pro && fromIso(S.prog?.[s]?.from)) contracts.push(contract(s, 0));
   return S.phases.map((ph, i) => {
     const projects = ph.items.filter(s => !P[s].pro);
-    const work = workOf(ph.items);
-    const capacity = work ? work.cap : t.hpw;
-    const projH = projects.reduce((a, s) => a + projHours(s), 0);
-    const evalH = projects.reduce((a, s) => a + evalHours(s), 0);
-    const load = projH + evalH;
-    const need = capacity > 0 ? load / capacity : load > 0 ? Infinity : 0;
-    // a work phase lasts as long as the contract; otherwise as long as the work needs
-    const auto = Math.ceil(work ? work.weeks : need);
-    // length: set as dates (ph.days, from the calendar or the phase editor), as weeks (ph.weeks), or automatic
-    const weeks = ph.days ? ph.days / 7 : ph.weeks || auto;
-    const charge = load === 0 ? 0 : weeks * capacity > 0 ? load / (weeks * capacity) : Infinity;
-    const lvStart = lvOf(xp);
-    const gain = ph.items.reduce((a, s) => a + gainOf(s), 0);
-    xp += gain;
-    // The phase is planned for `weeks`; its projects and contracts are placed inside (dates set by hand, delays and
-    // finished projects included) and it ends when the last of them ends: the next phase starts from there.
     // A start date set by hand (ph.from) may leave a gap after the previous phase, but never overlaps it.
     const fixed = fromIso(ph.from);
     const start0 = fixed ? Math.max(cursor, +fixed) : cursor;
-    const from = new Date(start0);
-    const plannedTo = start0 + (ph.days ? ph.days * DAY : Math.round(weeks * 7) * DAY);
-    const sched = placePhase(i, start0, plannedTo);
-    const to = new Date(sched.length ? Math.max(start0, ...sched.map(e => +e.end)) : plannedTo);
+    for (const s of ph.items) if (P[s].pro && !fromIso(S.prog?.[s]?.from)) contracts.push(contract(s, start0));
+    const own = ph.items.filter(s => P[s].pro).map(s => contracts.find(c => c.slug === s));
+    const projH = projects.reduce((a, s) => a + projHours(s), 0);
+    const evalH = projects.reduce((a, s) => a + evalHours(s), 0);
+    const load = projH + evalH;
+    // time the work needs at the hours available (contracts included); a phase holding only contracts is shown
+    // alongside them and doesn't push the next phases
+    const onlyPro = !projects.length && own.length > 0;
+    const natural = (advance(start0, load, contracts, t.hpw) - start0) / DAY;
+    const need = natural / 7;
+    const auto = Math.ceil(onlyPro ? Math.max(...own.map(c => c.end - c.start)) / (7 * DAY) : need);
+    // length: set as dates (ph.days, from the calendar or the phase editor), as weeks (ph.weeks), or automatic
+    const weeks = ph.days ? ph.days / 7 : ph.weeks || auto;
+    const span = ph.days ? ph.days * DAY : Math.round(weeks * 7) * DAY;
+    const plannedTo = start0 + span;
+    // projects are stretched (or squeezed) to the planned length
+    const factor = natural > 0 && !onlyPro ? span / (natural * DAY) : 1;
+    const charge = load === 0 ? 0 : span > 0 && natural < MAX_DAYS - 1 ? (natural * DAY) / span : Infinity;
+    const lvStart = lvOf(xp);
+    const gain = ph.items.reduce((a, s) => a + gainOf(s), 0);
+    xp += gain;
+    // The projects are placed inside (dates set by hand, delays and finished projects included) and the phase ends when
+    // the last of them ends: the next phase starts from there.
+    const sched = placePhase(i, start0, factor, contracts, own);
+    const ends = sched.filter(e => e.kind === "project").map(e => +e.end);
+    const from = new Date(onlyPro ? Math.min(...own.map(c => c.start)) : start0);
+    const to = new Date(onlyPro ? Math.max(...own.map(c => c.end)) : ends.length ? Math.max(start0, ...ends) : plannedTo);
     const estFrom = new Date(cursor), clamped = !!fixed && +fixed < cursor;
-    cursor = +to;
+    if (!onlyPro) cursor = +to;
+    const during = overlapping(+from, +to, contracts);
+    const work = workOf(during);
+    const capacity = avgCap(+from, +to, contracts, t.hpw);
     const groups = projects.filter(s => isGroup(P[s]));
     const points = projects.reduce((a, s) => a + evalsLeft(s), 0);
     // You can't hold more than maxPts correction points. The first phase starts with the points you have now (if set),
@@ -128,11 +164,16 @@ export function timeline() {
       const soon = ready.length ? ready.reduce((a, s) => a + evalsLeft(s), 0) : projects.length ? evalsLeft(projects[0]) : 0;
       if (soon > nowPts) advice.push(`Tu as ${nowPts} point${nowPts > 1 ? "s" : ""} de correction : ${ready.length ? `tes projets en attente d’évals en demandent ${soon}` : `ta prochaine soutenance en demande ${soon}`}. Corrige ${soon - nowPts} fois avant de les lancer.`);
     }
-    if (work && Number(work.workH) + Number(work.schoolH) > 55) advice.push(`${Number(work.workH) + Number(work.schoolH)} h/sem au total (entreprise + école) pendant les semaines de travail : c’est beaucoup sur plusieurs mois, garde du temps de repos.`);
+    if (!onlyPro && during.length && (during.length > 1 || during[0].start > +from || during[0].end < +to)) {
+      const parts = during.map(c => `${nameOf(c.slug)} du ${dateFr(new Date(Math.max(c.start, +from)))} au ${dateFr(new Date(Math.min(c.end, +to) - DAY))} (~${Math.round(c.cap)} h/sem)`);
+      advice.push(`Le rythme change pendant la phase : ${parts.join(", ")} ; le reste du temps, ${t.hpw} h/sem. Les durées des projets en tiennent compte.`);
+    }
+    if (onlyPro) advice.push("Cette phase ne contient que des contrats : ils sont posés à côté des autres phases, qui continuent pendant ce temps au rythme du contrat.");
+        if (work && Number(work.workH) + Number(work.schoolH) > 55) advice.push(`${Number(work.workH) + Number(work.schoolH)} h/sem au total (entreprise + école) pendant les semaines de travail : c’est beaucoup sur plusieurs mois, garde du temps de repos.`);
     if (charge > 1.05 && Number.isFinite(charge)) advice.push(`Surcharge : il faudrait ~${Math.ceil(need)} semaines pour tout finir. Allonge la phase ou retire un projet.`);
     if (!Number.isFinite(charge)) advice.push(`Aucune heure dispo dans cette phase : déplace les projets.`);
 
-    return { i, work, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from, to, plannedTo: new Date(plannedTo), sched, estFrom, setFrom: !!fixed, clamped, setLen: !!(ph.days || ph.weeks), groups, points, have, toEarn, advice };
+    return { i, work, during, onlyPro, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from, to, plannedTo: new Date(onlyPro ? +to : plannedTo), sched, estFrom, setFrom: !!fixed, clamped, setLen: !!(ph.days || ph.weeks), groups, points, have, toEarn, advice };
   });
 }
 
@@ -147,53 +188,49 @@ const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fromIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T00:00:00`) : null);
 export const schedule = tl => tl.flatMap(t => t.sched);
-// Items of phase i placed between `from` and `to` (ms), see above.
-function placePhase(i, from, to) {
-  const out = [];
-  {
-    const t = { i, from: new Date(from) };
-    const items = S.phases[i].items;
-    const span = to - from;
-    const projects = items.filter(s => !P[s].pro);
-    const total = projects.reduce((a, s) => a + loadOf(s), 0);
-    let cur = +t.from, k = 0;
-    for (const s of projects) {
-      const load = loadOf(s);
-      const dur = total ? (load / total) * span : 0;
-      const pr = S.prog?.[s] || {};
-      const st = stageOf(s), today = +dayOf(new Date());
-      const estStart = cur;
-      let start = +(fromIso(pr.from) ?? cur);
-      const estEnd = start + dur, estSubmit = load ? start + (projHours(s) / load) * dur : start;
-      const until = fromIso(pr.until);
-      let end, submit, auto = false;
-      if (st === "done") {
-        // finished on doneAt (today by default), that day included
-        const at = +(fromIso(pr.doneAt) ?? today);
-        start = Math.min(start, at);
-        end = at + DAY; submit = end;
-      } else {
-        // planned end: the chosen day included, at least one day long
-        end = until ? Math.max(start + DAY, +until + DAY) : estEnd;
-        submit = load ? start + (projHours(s) / load) * (end - start) : start;
-        if (!until && start <= today) {
-          if (st !== "evals" && today > estSubmit) { const evals = Math.max(DAY, end - submit); submit = today; end = today + evals; auto = true; }
-          else if (st === "evals" && today >= estEnd) { submit = start; end = today + DAY; auto = true; }
-        }
+// Items of phase i from `from` (ms): projects one after the other at the hours available, times `factor` (the phase's
+// planned length over the time the work needs); contracts at their own dates.
+function placePhase(i, from, factor, contracts, own) {
+  const out = [], hpw = S.time.hpw;
+  const projects = S.phases[i].items.filter(s => !P[s].pro);
+  let cur = from, k = 0;
+  for (const s of projects) {
+    const load = loadOf(s);
+    const pr = S.prog?.[s] || {};
+    const st = stageOf(s), today = +dayOf(new Date());
+    const estStart = cur;
+    let start = +(fromIso(pr.from) ?? cur);
+    const stretch = (a, b) => a + (b - a) * factor;
+    const estEnd = stretch(start, advance(start, load, contracts, hpw));
+    const estSubmit = stretch(start, advance(start, projHours(s), contracts, hpw));
+    const until = fromIso(pr.until);
+    let end, submit, auto = false;
+    if (st === "done") {
+      // finished on doneAt (today by default), that day included
+      const at = +(fromIso(pr.doneAt) ?? today);
+      start = Math.min(start, at);
+      end = at + DAY; submit = end;
+    } else {
+      // planned end: the chosen day included, at least one day long
+      end = until ? Math.max(start + DAY, +until + DAY) : estEnd;
+      submit = until ? start + (estSubmit - start) / Math.max(1, estEnd - start) * (end - start) : estSubmit;
+      if (!until && start <= today) {
+        if (st !== "evals" && today > estSubmit) { const evals = Math.max(DAY, end - submit); submit = today; end = today + evals; auto = true; }
+        else if (st === "evals" && today >= estEnd) { submit = start; end = today + DAY; auto = true; }
       }
-      const days = Math.round((dayOf(new Date(end - 1)) - dayOf(new Date(estEnd - 1))) / DAY);
-      out.push({ slug: s, phase: t.i, kind: "project", start: new Date(start), submit: new Date(submit), end: new Date(end), stage: st, evals: evalsLeft(s), alt: k++ % 2 === 1,
-        estStart: new Date(estStart), estEnd: new Date(estEnd), estSubmit: new Date(estSubmit), setStart: !!fromIso(pr.from), setEnd: !!until && st !== "done",
-        done: st === "done", late: st !== "done" && days > 0 ? days : 0, early: st !== "done" && days < 0 ? -days : 0, auto });
-      cur = Math.max(cur, end); // the next project starts when this one ends (never before the previous ones)
     }
-    for (const s of items.filter(s => P[s].pro)) {
-      const c = proCfg(s);
-      const start = +(fromIso(S.prog?.[s]?.from) ?? t.from);
-      out.push({ slug: s, phase: t.i, kind: "pro", start: new Date(start), end: new Date(start + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY), cfg: c,
-        estStart: new Date(t.from), setStart: !!fromIso(S.prog?.[s]?.from) });
-    }
+    const days = Math.round((dayOf(new Date(end - 1)) - dayOf(new Date(estEnd - 1))) / DAY);
+    // contracts running during the project: its hours a week change with them
+    const during = overlapping(start, end, contracts);
+    out.push({ slug: s, phase: i, kind: "project", start: new Date(start), submit: new Date(submit), end: new Date(end), stage: st, evals: evalsLeft(s), alt: k++ % 2 === 1,
+      estStart: new Date(estStart), estEnd: new Date(estEnd), estSubmit: new Date(estSubmit), setStart: !!fromIso(pr.from), setEnd: !!until && st !== "done",
+      done: st === "done", late: st !== "done" && days > 0 ? days : 0, early: st !== "done" && days < 0 ? -days : 0, auto,
+      during: during.map(c => ({ slug: c.slug, cap: c.cap, from: new Date(Math.max(c.start, start)), to: new Date(Math.min(c.end, end)) })),
+      work: workOf(during), rate: avgCap(start, end, contracts, hpw) });
+    cur = Math.max(cur, end); // the next project starts when this one ends (never before the previous ones)
   }
+  for (const c of own) out.push({ slug: c.slug, phase: i, kind: "pro", start: new Date(c.start), end: new Date(c.end), cfg: c.cfg, cap: c.cap,
+    estStart: new Date(c.set ? from : c.defStart), setStart: c.set });
   return out;
 }
 
@@ -231,9 +268,10 @@ export function issuesFor(slug, idx, where, lvStart, phaseInfo, sched = null) {
   if (t?.lvl === "none") out.push({ kind: "warn", text: `Aucun évaluateur à ${CAMPUS} : personne n’a validé ${t.from ? t.from.map(nameOf).join(" ou ") : "le projet d’avant"} récemment.` });
   else if (t?.lvl === "tight" && t.guess) out.push({ kind: "warn", text: `Projet loin dans sa branche (niveau ${t.depth + 1}) : les évaluateurs peuvent être rares, planifie-le tôt.` });
   else if (t?.lvl === "tight") out.push({ kind: "warn", text: `Évals tendues : ${t.E} évaluateur${t.E > 1 ? "s" : ""} possible${t.E > 1 ? "s" : ""} (${t.from ? `ont validé ${t.from.map(nameOf).join(" ou ")}` : "post-CC"}) pour ${t.D} étudiant${t.D > 1 ? "s" : ""} dessus.` });
-  if (phaseInfo?.work && isGroup(p)) {
-    out.push({ kind: "warn", text: phaseInfo.work.full ? "Projet de groupe pendant un temps plein : à éviter."
-      : phaseInfo.work.rhythm === "weeks" ? "Projet de groupe en alternance : avance-le pendant tes semaines d’école."
+  const w = sched ? sched.find(e => e.slug === slug)?.work : phaseInfo?.work;
+  if (w && isGroup(p)) {
+    out.push({ kind: "warn", text: w.full ? "Projet de groupe pendant un temps plein : à éviter."
+      : w.rhythm === "weeks" ? "Projet de groupe en alternance : avance-le pendant tes semaines d’école."
       : "Projet de groupe pendant un temps partiel : coordonne-toi bien." });
   }
   return out;

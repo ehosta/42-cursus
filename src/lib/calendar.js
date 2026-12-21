@@ -27,15 +27,19 @@ export function events(sched, tl, al) {
     }
     const evalTxt = `${e.evals} éval${e.evals > 1 ? "s" : ""}`;
     const lateTxt = e.late ? `en retard de ${e.late} j · ` : "";
+    // contracts running meanwhile: the project goes at their pace (e.g. across the end of an internship)
+    const short = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    const workTxt = e.done || !e.during?.length ? "" : ` · pendant ${e.during.map(c => `${P[c.slug].name} (~${Math.round(c.cap)} h/sem${+c.from > +e.start ? ` dès le ${short(c.from)}` : ""}${+c.to < +e.end ? ` jusqu’au ${short(new Date(+c.to - 864e5))}` : ""})`).join(", ")}, soit ~${Math.round(e.rate)} h/sem en moyenne`;
     out.push({ id: `prj-${e.slug}`, kind: "project", slug: e.slug, phase: e.phase, alt: e.alt, late: e.late, done: e.done, start: day(e.start), end: lastDay(e.start, e.end),
-      title: p.name, detail: e.done ? `terminé le ${dayTxt(lastDay(e.start, e.end))}` : lateTxt + (e.stage === "evals" ? `plus que ${evalTxt}` : `rendu vers le ${dayTxt(e.submit)}, puis ${evalTxt}`) });
+      title: p.name, detail: e.done ? `terminé le ${dayTxt(lastDay(e.start, e.end))}` : lateTxt + (e.stage === "evals" ? `plus que ${evalTxt}` : `rendu vers le ${dayTxt(e.submit)}, puis ${evalTxt}`) + workTxt });
     if (!e.done) out.push({ id: `sub-${e.slug}`, kind: "submit", slug: e.slug, phase: e.phase, start: day(e.submit), end: day(e.submit),
       title: `Rendu · ${p.name}`, short: p.name, detail: `${evalTxt} à passer, validation estimée le ${dayTxt(lastDay(e.start, e.end))}` });
   }
   for (const t of tl) {
+    if (t.onlyPro) continue; // a phase of contracts only: its contracts are shown on their own track
     const ph = S.phases[t.i];
     out.push({ id: `ph-${t.i}`, kind: "phase", phase: t.i, start: day(t.from), end: day(t.from),
-      title: `Début · ${ph.name}`, short: ph.name, detail: `${t.weeks} sem., niv. ${t.lvStart.toFixed(2)} → ${t.lvEnd.toFixed(2)}` });
+      title: `Début · ${ph.name}`, short: ph.name, detail: `${Math.round(t.weeks)} sem., niv. ${t.lvStart.toFixed(2)} → ${t.lvEnd.toFixed(2)}` });
   }
   if (al) {
     for (const d of al.deadlines) out.push({ id: `lv-${d.target}`, kind: "level", start: day(d.date), end: day(d.date), bad: !d.ok,
