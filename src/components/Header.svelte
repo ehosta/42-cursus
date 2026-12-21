@@ -5,6 +5,9 @@
   import { gainOf } from "../lib/rules.js";
   import { route, go } from "../lib/router.svelte.js";
   import logo from "../assets/logo.svg?raw";
+  import { M } from "../lib/model.svelte.js";
+  import { todo } from "../lib/todo.js";
+  const urgent = $derived(todo(M.sched, M.alumni).filter(s => s.now || s.late).length);
   let hh = $state(60);
   $effect(() => document.documentElement.style.setProperty("--header-h", `${hh}px`));
 
@@ -24,6 +27,12 @@
   </nav>
 
   <div class="end">
+    <button type="button" class="btn todo" class:hot={urgent} onclick={() => (ui.dialog = "todo")} title="Ce qu’il faut faire, dans l’ordre"
+      aria-label={urgent ? `À faire : ${urgent} maintenant` : "À faire"}>
+      <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 5.5l1.6 1.6L7.5 4.2M3 11.5l1.6 1.6 2.9-2.9M10.5 6h6.5M10.5 12h6.5M10.5 16.5h4"/></svg>
+      À faire{#if urgent}<span class="badge mono">{urgent}</span>{/if}
+    </button>
     <button type="button" class="lvl mono" title="Niveau de départ → niveau projeté (modifiable dans Réglages)" onclick={() => (ui.dialog = "settings")}>
       niv. {baseLevel().toFixed(2)} <span aria-hidden="true">→</span> <b>{finalLv.toFixed(2)}</b>
     </button>
@@ -50,6 +59,8 @@
   h1 em { font-style: normal; font-weight: 650;
     background: linear-gradient(100deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #c084fc));
     -webkit-background-clip: text; background-clip: text; color: transparent }
+  .todo .badge { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11px; line-height: 18px; text-align: center }
+  .todo.hot .badge { background: var(--bad) }
   .brand:hover h1 b { background: var(--accent) }
   .end { margin-left: auto; display: flex; gap: 8px; align-items: center }
   .lvl { border: 0; background: none; font-size: 12.5px; color: var(--muted); padding: 4px 8px; border-radius: 8px }

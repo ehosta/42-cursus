@@ -13,6 +13,7 @@
   import ProjectInfo from "./components/ProjectInfo.svelte";
   import Settings from "./components/Settings.svelte";
   import Library from "./components/Library.svelte";
+  import Todo from "./components/Todo.svelte";
 
   // Autosave the whole state on every change.
   $effect(() => { JSON.stringify(S); persist(); });
@@ -47,6 +48,8 @@
   <Modal onclose={() => (ui.dialog = null)} wide><Settings /></Modal>
 {:else if ui.dialog === "library"}
   <Modal onclose={() => (ui.dialog = null)} wide><Library /></Modal>
+{:else if ui.dialog === "todo"}
+  <Modal onclose={() => (ui.dialog = null)}><Todo /></Modal>
 {/if}
 
 {#if ui.toast}
