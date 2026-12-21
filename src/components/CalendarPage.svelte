@@ -1,7 +1,8 @@
 <script>
   // Global calendar of the parcours (like Google Agenda): month grid or agenda list, with estimated project dates,
   // turn-ins, work experiences, phases and alumnization deadlines. Exportable as .ics.
-  import { S } from "../lib/state.svelte.js";
+  import { S, patchProg } from "../lib/state.svelte.js";
+  import { isoDay } from "../lib/rules.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
   import { events, monthGrid, yearDays, KINDS, groupOf, sameDay, day, addDays, toIcs } from "../lib/calendar.js";
   import { dayTxt } from "../lib/alumni.js";
@@ -15,6 +16,18 @@
   let view = $state("month");
   let show = $state(Object.fromEntries(Object.keys(KINDS).map(k => [k, true])));
   let sel = $state(null);
+  // the selected event, kept up to date when its dates change
+  const ev = $derived(sel ? all.find(e => e.id === sel.id) ?? sel : null);
+  // its schedule entry (project or work experience), whose dates can be set by hand
+  const se = $derived(ev?.slug && ["project", "submit", "pro"].includes(ev.kind) ? M.sched.find(x => x.slug === ev.slug) : null);
+  const lastIncl = d => day(new Date(+d - 1));
+  function setStart(v) {
+    patchProg(se.slug, { from: !v || v === isoDay(se.estStart) ? null : v });
+  }
+  function setEnd(v) {
+    patchProg(se.slug, { until: !v || v >= isoDay(lastIncl(se.estEnd)) ? null : v });
+  }
+  const daysBetween = (a, b) => Math.round((day(b) - day(a)) / 864e5);
 
   const all = $derived(events(M.sched, M.tl, M.alumni));
   const evs = $derived(all.filter(e => show[groupOf(e.kind)]));
@@ -257,14 +270,30 @@
           {:else}<p class="muted">Rien de prévu ce jour-là.</p>{/if}
           <div class="acts"><button type="button" class="btn small ghost" onclick={() => (selDay = null)}>Fermer</button></div>
         </div>
-      {:else if sel}
-        <div class="card" style="--c:{colorOf(sel)}">
-          <p class="kind">{KINDS[groupOf(sel.kind)]}{sel.phase !== undefined ? ` · ${S.phases[sel.phase]?.name}` : ""}</p>
-          <h3>{sel.title}</h3>
-          <p class="mono when">{span(sel)}</p>
-          {#if sel.detail}<p>{sel.detail}</p>{/if}
+      {:else if ev}
+        <div class="card" style="--c:{colorOf(ev)}">
+          <p class="kind">{KINDS[groupOf(ev.kind)]}{ev.phase !== undefined ? ` · ${S.phases[ev.phase]?.name}` : ""}</p>
+          <h3>{ev.title}</h3>
+          <p class="mono when">{span(ev)}</p>
+          {#if ev.detail}<p>{ev.detail}</p>{/if}
+          {#if se}
+            <div class="dates">
+              <label><span>Début</span>
+                <input type="date" value={isoDay(se.start)} onchange={e => setStart(e.target.value)}></label>
+              <p class="est">{#if se.setStart}estimé : {dayTxt(se.estStart)}
+                  <button type="button" class="reset" onclick={() => setStart("")}>remettre</button>
+                {:else}date estimée{/if}</p>
+              {#if se.kind === "project"}
+                <label><span>Fin prévue</span>
+                  <input type="date" min={isoDay(se.start)} max={isoDay(lastIncl(se.estEnd))} value={isoDay(lastIncl(se.end))} onchange={e => setEnd(e.target.value)}></label>
+                <p class="est">{#if se.setEnd}estimée : {dayTxt(lastIncl(se.estEnd))} · <b>{daysBetween(se.end, se.estEnd)} j de moins</b>
+                    <button type="button" class="reset" onclick={() => setEnd("")}>remettre</button>
+                  {:else}estimée d’après tes heures · avance-la pour raccourcir{/if}</p>
+              {/if}
+            </div>
+          {/if}
           <div class="acts">
-            {#if sel.slug}<button type="button" class="btn small" onclick={() => (ui.info = sel.slug)}>Fiche du projet</button>{/if}
+            {#if ev.slug}<button type="button" class="btn small" onclick={() => (ui.info = ev.slug)}>Fiche du projet</button>{/if}
             <button type="button" class="btn small ghost" onclick={() => (sel = null)}>Fermer</button>
           </div>
         </div>
@@ -394,6 +423,12 @@
   .kind { font-size: 11px !important; text-transform: uppercase; letter-spacing: .05em; color: var(--muted) }
   .when { color: var(--muted); font-size: 12px !important }
   .acts { display: flex; gap: 6px; margin-top: 6px }
+  .dates { display: grid; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line) }
+  .dates label { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500 }
+  .dates input { font-size: 12.5px; padding: 3px 6px; min-width: 0 }
+  .est { font-size: 11.5px !important; color: var(--muted); padding-left: 88px; margin-bottom: 4px !important }
+  .est b { color: var(--accent); font-weight: 600 }
+  .reset { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: 11.5px }
   .legend { display: grid; gap: 4px; font-size: 12.5px }
   .legend h4 { margin: 0; font: 600 11px var(--f-body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
   .legend p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px }

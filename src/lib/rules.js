@@ -127,7 +127,11 @@ export function timeline() {
 // Estimated dates of every planned item, for the calendar and the alumnization rules. Inside a phase, projects follow
 // each other in their order, each taking a share of the phase proportional to its remaining hours; the last part of a
 // project (its evaluation hours) starts at `submit`, the turn-in date. A work experience spans its contract.
+// Dates set by hand on the calendar (S.prog[slug].from / .until, "YYYY-MM-DD") override the estimate: a project starts on
+// `from` and ends on `until` (only shorter than the estimate), and the next projects of the phase follow it.
 const DAY = 864e5;
+export const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const fromIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T00:00:00`) : null);
 export function schedule(tl) {
   const out = [];
   tl.forEach(t => {
@@ -139,13 +143,21 @@ export function schedule(tl) {
     for (const s of projects) {
       const load = loadOf(s);
       const dur = total ? (load / total) * span : 0;
-      const submit = load ? cur + (projHours(s) / load) * dur : cur;
-      out.push({ slug: s, phase: t.i, kind: "project", start: new Date(cur), submit: new Date(submit), end: new Date(cur + dur), stage: stageOf(s), evals: evalsLeft(s), alt: k++ % 2 === 1 });
-      cur += dur;
+      const pr = S.prog?.[s] || {};
+      const estStart = cur, start = +(fromIso(pr.from) ?? cur), estEnd = start + dur;
+      // planned end: the chosen day included, at least one day long, never later than the estimate
+      const until = fromIso(pr.until);
+      const end = until ? Math.min(estEnd, Math.max(start + DAY, +until + DAY)) : estEnd;
+      const submit = load ? start + (projHours(s) / load) * (end - start) : start;
+      out.push({ slug: s, phase: t.i, kind: "project", start: new Date(start), submit: new Date(submit), end: new Date(end), stage: stageOf(s), evals: evalsLeft(s), alt: k++ % 2 === 1,
+        estStart: new Date(estStart), estEnd: new Date(estEnd), setStart: !!fromIso(pr.from), setEnd: !!until && end < estEnd });
+      cur = end;
     }
     for (const s of items.filter(s => P[s].pro)) {
       const c = proCfg(s);
-      out.push({ slug: s, phase: t.i, kind: "pro", start: new Date(t.from), end: new Date(+t.from + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY), cfg: c });
+      const start = +(fromIso(S.prog?.[s]?.from) ?? t.from);
+      out.push({ slug: s, phase: t.i, kind: "pro", start: new Date(start), end: new Date(start + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY), cfg: c,
+        estStart: new Date(t.from), setStart: !!fromIso(S.prog?.[s]?.from) });
     }
   });
   return out;

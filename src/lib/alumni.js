@@ -14,7 +14,8 @@ const parse = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T12:00:0
 export const dayTxt = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 
 // Contracts pause the clocks: [start, end] of every work experience on the timeline.
-function workWindows(tl) {
+function workWindows(tl, sched) {
+  if (sched) return sched.filter(e => e.kind === "pro").map(e => [e.start, e.end]).sort((a, b) => a[0] - b[0]);
   return tl.filter(t => t.work).map(t => [t.from, new Date(+t.from + Math.round(t.work.weeks * 7) * DAY)]);
 }
 
@@ -54,7 +55,7 @@ export function alumni(tl, baseLevel, sched = null) {
   const A = { ...ALUMNI_DEFAULT, ...(S.alumni || {}) };
   if (!A.on || !tl.length) return null;
   const ref = parse(A.ref) || parse(ALUMNI_DEFAULT.ref);
-  const windows = workWindows(tl);
+  const windows = workWindows(tl, sched);
   const planEnd = tl.at(-1).to;
 
   // level deadlines

@@ -137,6 +137,13 @@ export function setValidated(slug, on, mark = 100) {
   delete S.prog[slug];
 }
 
+// Change some per-project settings (progress, difficulty, dates set on the calendar); empty values are removed.
+export function patchProg(slug, patch) {
+  const next = { ...(S.prog[slug] || {}), ...patch };
+  for (const [k, v] of Object.entries(next)) if (v === null || v === undefined || v === "") delete next[k];
+  if (Object.keys(next).length) S.prog[slug] = next; else delete S.prog[slug];
+}
+
 // Starting level typed by the user (0–29.99); everything projects from its XP.
 export const baseLevel = () => { const v = Number(S.level); return Number.isFinite(v) ? Math.min(29.99, Math.max(0, v)) : 0; };
 export const curXp = () => xpOf(baseLevel());
