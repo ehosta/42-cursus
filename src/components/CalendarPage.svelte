@@ -8,7 +8,7 @@
   // Global calendar of the parcours (like Google Agenda): month grid or agenda list, with estimated project dates,
   // turn-ins, work experiences, phases and alumnization deadlines. Exportable as .ics.
   import { S, patchProg } from "../lib/state.svelte.js";
-  import { isoDay } from "../lib/rules.js";
+  import { isoDay, STAGES } from "../lib/rules.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
   import { events, monthGrid, yearDays, KINDS, groupOf, sameDay, day, addDays, toIcs } from "../lib/calendar.js";
   import { dayTxt } from "../lib/alumni.js";
@@ -33,7 +33,11 @@
     patchProg(se.slug, { from: !v || v === isoDay(se.estStart) ? null : v });
   }
   function setEnd(v) {
-    patchProg(se.slug, { until: !v || v >= isoDay(lastIncl(se.estEnd)) ? null : v });
+    patchProg(se.slug, { until: !v || v === isoDay(lastIncl(se.estEnd)) ? null : v });
+  }
+  // progress from the card; marking a project finished records the day (today unless changed)
+  function setStage(v) {
+    patchProg(se.slug, { st: v === "todo" ? null : v, ...(v === "done" && !S.prog[se.slug]?.doneAt ? { doneAt: isoDay(today) } : {}) });
   }
   const daysBetween = (a, b) => Math.round((day(b) - day(a)) / 864e5);
 
@@ -122,7 +126,7 @@
   const agenda = $derived.by(() => {
     const items = [];
     for (const e of evs) {
-      if (e.kind === "project") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, { e, d: e.end, txt: `Validation estimée · ${e.title}`, end: true, r: 2 });
+      if (e.kind === "project") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, { e, d: e.end, txt: `${e.done ? "Terminé" : e.late ? `Validation estimée (${e.late} j de retard)` : "Validation estimée"} · ${e.title}`, end: true, r: 2 });
       else if (e.kind === "pro") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, { e, d: e.end, txt: `Fin · ${e.title}`, end: true, r: 2 });
       else items.push({ e, d: e.start, txt: e.title, r: e.kind === "phase" ? 0 : 1 });
     }
@@ -203,11 +207,11 @@
               </div>
             {/each}
             {#each w.placed as x (x.e.id)}
-              <button type="button" class="ev k-{x.e.kind}" class:span={x.e.kind === "project" || x.e.kind === "pro"} class:alt={x.e.alt} class:cl={x.contL} class:cr={x.contR}
+              <button type="button" class="ev k-{x.e.kind}" class:late={x.e.late} class:done={x.e.done} class:span={x.e.kind === "project" || x.e.kind === "pro"} class:alt={x.e.alt} class:cl={x.contL} class:cr={x.contR}
                 class:sel={sel?.id === x.e.id} class:past={x.e.end < today}
                 style="grid-column:{x.a + 1} / {x.b + 2}; grid-row:{x.lane + 2}; --c:{colorOf(x.e)}"
                 title="{x.e.title} · {span(x.e)}{x.e.detail ? ` · ${x.e.detail}` : ''}" onclick={() => (sel = x.e)}>
-                {#if x.e.kind === "submit"}↗ {:else if x.e.kind === "level"}{x.e.bad ? "⚠" : "◆"} {:else if x.e.kind === "gap" || x.e.kind === "limit"}⚠ {:else if x.e.kind === "phase"}▸ {/if}{x.e.short || x.e.title}
+                {#if x.e.kind === "submit"}↗ {:else if x.e.kind === "level"}{x.e.bad ? "⚠" : "◆"} {:else if x.e.kind === "gap" || x.e.kind === "limit"}⚠ {:else if x.e.kind === "phase"}▸ {:else if x.e.done}✓ {/if}{x.e.short || x.e.title}
               </button>
             {/each}
           </div>
@@ -234,8 +238,8 @@
           <div class="row"><span class="lab">{li ? "" : "Projets"}</span>
             <div class="track">
               {#each lane as e (e.id)}
-                <button type="button" class="bar prj" class:alt={e.alt} class:sel={sel?.id === e.id} class:past={e.end < today} style="left:{pct(e.start)}%; width:{wpct(e)}%; --c:{colorOf(e)}"
-                  title="{e.title} · {span(e)} · {e.detail}" onclick={() => pick(e)}><span>{e.title}</span></button>
+                <button type="button" class="bar prj" class:alt={e.alt} class:late={e.late} class:done={e.done} class:sel={sel?.id === e.id} class:past={e.end < today} style="left:{pct(e.start)}%; width:{wpct(e)}%; --c:{colorOf(e)}"
+                  title="{e.title} · {span(e)} · {e.detail}" onclick={() => pick(e)}><span>{e.done ? "✓ " : ""}{e.title}</span></button>
               {/each}
               {#each line.submits.filter(s => line.laneOf[s.slug] === li) as s (s.id)}
                 <button type="button" class="pin sub" style="left:{pct(s.start)}%; --c:{colorOf(s)}" title="{s.title} · {dayTxt(s.start)}" aria-label={s.title} onclick={() => pick(s)}></button>
@@ -333,12 +337,25 @@
               <p class="est">{#if se.setStart}estimé : {dayTxt(se.estStart)}
                   <button type="button" class="reset" onclick={() => setStart("")}>remettre</button>
                 {:else}date estimée{/if}</p>
-              {#if se.kind === "project"}
+              {#if se.kind === "project" && se.done}
+                <label><span>Terminé le</span>
+                  <input type="date" value={isoDay(lastIncl(se.end))} onchange={e => e.target.value && patchProg(se.slug, { doneAt: e.target.value })}></label>
+                <p class="est">compte comme validé ce jour-là · les projets suivants repartent du lendemain</p>
+              {:else if se.kind === "project"}
                 <label><span>Fin prévue</span>
-                  <input type="date" min={isoDay(se.start)} max={isoDay(lastIncl(se.estEnd))} value={isoDay(lastIncl(se.end))} onchange={e => setEnd(e.target.value)}></label>
-                <p class="est">{#if se.setEnd}estimée : {dayTxt(lastIncl(se.estEnd))} · <b>{daysBetween(se.end, se.estEnd)} j de moins</b>
-                    <button type="button" class="reset" onclick={() => setEnd("")}>remettre</button>
-                  {:else}estimée d’après tes heures · avance-la pour raccourcir{/if}</p>
+                  <input type="date" min={isoDay(se.start)} value={isoDay(lastIncl(se.end))} onchange={e => setEnd(e.target.value)}></label>
+                <p class="est">
+                  {#if se.setEnd && se.early}estimée : {dayTxt(lastIncl(se.estEnd))} · <b>{se.early} j de moins</b>
+                  {:else if se.setEnd && se.late}estimée : {dayTxt(lastIncl(se.estEnd))} · <b class="bad">{se.late} j de retard</b>
+                  {:else if se.auto}<b class="bad">En retard de {se.late} j</b> : rendu estimé le {dayTxt(se.estSubmit)}, dépassé. Mets-le en « Plus que les évals » ou « Terminé » une fois rendu.
+                  {:else}estimée d’après tes heures · change-la pour raccourcir ou rallonger{/if}
+                  {#if se.setEnd}<button type="button" class="reset" onclick={() => setEnd("")}>remettre</button>{/if}</p>
+              {/if}
+              {#if se.kind === "project"}
+                <label><span>Avancement</span>
+                  <select value={se.stage} onchange={e => setStage(e.target.value)}>
+                    {#each Object.entries(STAGES) as [k, l]}<option value={k}>{l}</option>{/each}
+                  </select></label>
               {/if}
             </div>
           {/if}
@@ -401,6 +418,8 @@
   .ev.span { background: color-mix(in srgb, var(--c) 22%, var(--surface)); border-left: 3px solid var(--c); font-weight: 500 }
   .ev.span:hover { background: color-mix(in srgb, var(--c) 32%, var(--surface)) }
   .ev.span.alt { background: color-mix(in srgb, var(--c) 38%, var(--surface)) }
+  .ev.span.late { box-shadow: inset 0 -2px 0 var(--bad) }
+  .ev.span.done, .bar.done { opacity: .7 }
   .ev.k-pro { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, var(--surface)) 0 6px, color-mix(in srgb, var(--c) 26%, var(--surface)) 6px 12px) }
   .ev.k-phase { font-weight: 600; text-transform: uppercase; font-size: 10.5px; letter-spacing: .04em }
   .ev.cl { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0 }
@@ -419,6 +438,7 @@
   .bar { position: absolute; top: 2px; height: 20px; border: 0; padding: 0 6px; border-radius: 5px; font-size: 11.5px; line-height: 20px; text-align: left;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); font-weight: 500;
     background: color-mix(in srgb, var(--c) 24%, var(--surface)); box-shadow: inset 3px 0 0 var(--c) }
+  .bar.late { box-shadow: inset 3px 0 0 var(--c), inset 0 -2px 0 var(--bad) }
   .bar.alt { background: color-mix(in srgb, var(--c) 40%, var(--surface)) }
   .bar:hover { background: color-mix(in srgb, var(--c) 50%, var(--surface)); z-index: 2; overflow: visible; min-width: max-content }
   .bar.ph { background: color-mix(in srgb, var(--c) 14%, var(--surface)); box-shadow: inset 0 3px 0 var(--c); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em }
@@ -482,6 +502,8 @@
   .dates input { font-size: 12.5px; padding: 3px 6px; min-width: 0 }
   .est { font-size: 11.5px !important; color: var(--muted); padding-left: 88px; margin-bottom: 4px !important }
   .est b { color: var(--accent); font-weight: 600 }
+  .est b.bad { color: var(--bad) }
+  .dates select { font-size: 12.5px; padding: 3px 6px; min-width: 0 }
   .reset { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: 11.5px }
   .legend { display: grid; gap: 4px; font-size: 12.5px }
   .legend h4 { margin: 0; font: 600 11px var(--f-body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }

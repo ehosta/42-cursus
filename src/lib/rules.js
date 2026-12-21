@@ -8,16 +8,17 @@ const doneXp = s => (P[s].xp * doneMark(s)) / 100;
 // Per-project progress and difficulty, set on each planned project (S.prog[slug]):
 //   st: "todo" (not started) | "wip" (in progress, pct done) | "evals" (only evaluations left, `left` of them)
 //   coef: your own difficulty multiplier on the project hours (1 = the intra estimate)
-export const STAGES = { todo: "Pas commencé", wip: "En cours", evals: "Plus que les évals" };
+//   "done" (finished, on `doneAt`): no hours left, it stays in the plan and the calendar at its real end date
+export const STAGES = { todo: "Pas commencé", wip: "En cours", evals: "Plus que les évals", done: "Terminé" };
 const progOf = s => S.prog?.[s] || {};
 export const stageOf = s => (P[s]?.pro ? "todo" : progOf(s).st || "todo");
 export const coefOf = s => { const c = Number(progOf(s).coef); return Number.isFinite(c) && c > 0 ? c : 1; };
 export const pctOf = s => Math.min(95, Math.max(0, Number(progOf(s).pct ?? 50) || 0));
-export const evalsLeft = s => (P[s].pro ? 0 : stageOf(s) === "evals" ? Math.min(S.time.evals, Math.max(0, Math.round(Number(progOf(s).left ?? S.time.evals) || 0))) : S.time.evals);
+export const evalsLeft = s => (P[s].pro || stageOf(s) === "done" ? 0 : stageOf(s) === "evals" ? Math.min(S.time.evals, Math.max(0, Math.round(Number(progOf(s).left ?? S.time.evals) || 0))) : S.time.evals);
 // Project hours still to spend: estimate × difficulty, minus what's done.
 export function projHours(s) {
   const h = (P[s].h || 0) * coefOf(s), st = stageOf(s);
-  return st === "evals" ? 0 : st === "wip" ? h * (1 - pctOf(s) / 100) : h;
+  return st === "evals" || st === "done" ? 0 : st === "wip" ? h * (1 - pctOf(s) / 100) : h;
 }
 // Hours spent on evaluations still to come: the ones you receive, plus the ones you give to earn the points.
 export const evalHours = s => (P[s].pro ? 0 : (evalsLeft(s) * S.time.evalMin * (S.time.give ? 2 : 1)) / 60);
@@ -128,8 +129,11 @@ export function timeline() {
 // each other in their order, each taking a share of the phase proportional to its remaining hours; the last part of a
 // project (its evaluation hours) starts at `submit`, the turn-in date. A work experience spans its contract.
 // Dates set by hand on the calendar (S.prog[slug].from / .until, "YYYY-MM-DD") override the estimate: a project starts on
-// `from` and ends on `until` (only shorter than the estimate), and the next projects of the phase follow it.
+// `from` and ends on `until` (earlier: shortened, later: late), and the next projects of the phase follow it.
+// Delay: a project that has started and isn't turned in by its estimated turn-in date (today is past it) is late
+// automatically: its turn-in moves to today and the rest follows. A finished project ends on its `doneAt` date.
 const DAY = 864e5;
+const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fromIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T00:00:00`) : null);
 export function schedule(tl) {
@@ -144,13 +148,30 @@ export function schedule(tl) {
       const load = loadOf(s);
       const dur = total ? (load / total) * span : 0;
       const pr = S.prog?.[s] || {};
-      const estStart = cur, start = +(fromIso(pr.from) ?? cur), estEnd = start + dur;
-      // planned end: the chosen day included, at least one day long, never later than the estimate
+      const st = stageOf(s), today = +dayOf(new Date());
+      const estStart = cur;
+      let start = +(fromIso(pr.from) ?? cur);
+      const estEnd = start + dur, estSubmit = load ? start + (projHours(s) / load) * dur : start;
       const until = fromIso(pr.until);
-      const end = until ? Math.min(estEnd, Math.max(start + DAY, +until + DAY)) : estEnd;
-      const submit = load ? start + (projHours(s) / load) * (end - start) : start;
-      out.push({ slug: s, phase: t.i, kind: "project", start: new Date(start), submit: new Date(submit), end: new Date(end), stage: stageOf(s), evals: evalsLeft(s), alt: k++ % 2 === 1,
-        estStart: new Date(estStart), estEnd: new Date(estEnd), setStart: !!fromIso(pr.from), setEnd: !!until && end < estEnd });
+      let end, submit, auto = false;
+      if (st === "done") {
+        // finished on doneAt (today by default), that day included
+        const at = +(fromIso(pr.doneAt) ?? today);
+        start = Math.min(start, at);
+        end = at + DAY; submit = end;
+      } else {
+        // planned end: the chosen day included, at least one day long
+        end = until ? Math.max(start + DAY, +until + DAY) : estEnd;
+        submit = load ? start + (projHours(s) / load) * (end - start) : start;
+        if (!until && start <= today) {
+          if (st !== "evals" && today > estSubmit) { const evals = Math.max(DAY, end - submit); submit = today; end = today + evals; auto = true; }
+          else if (st === "evals" && today >= estEnd) { submit = start; end = today + DAY; auto = true; }
+        }
+      }
+      const days = Math.round((dayOf(new Date(end - 1)) - dayOf(new Date(estEnd - 1))) / DAY);
+      out.push({ slug: s, phase: t.i, kind: "project", start: new Date(start), submit: new Date(submit), end: new Date(end), stage: st, evals: evalsLeft(s), alt: k++ % 2 === 1,
+        estStart: new Date(estStart), estEnd: new Date(estEnd), estSubmit: new Date(estSubmit), setStart: !!fromIso(pr.from), setEnd: !!until && st !== "done",
+        done: st === "done", late: st !== "done" && days > 0 ? days : 0, early: st !== "done" && days < 0 ? -days : 0, auto });
       cur = end;
     }
     for (const s of items.filter(s => P[s].pro)) {

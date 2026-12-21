@@ -2,7 +2,8 @@
   import { P, fmt, teamTxt, maxMark, bonusTxt } from "../lib/catalog.js";
   import { S, moveItem, removeItem, addWithPrereqs, proCfg, proDefaults, rhythmDefaults, defaultMark } from "../lib/state.svelte.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
-  import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, RHYTHMS, STAGES, stageOf, coefOf, pctOf, evalsLeft } from "../lib/rules.js";
+  import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, RHYTHMS, STAGES, stageOf, coefOf, pctOf, evalsLeft, isoDay } from "../lib/rules.js";
+  import { dayTxt } from "../lib/alumni.js";
   import Tags from "./Tags.svelte";
 
   let { slug, i, lvStart } = $props();
@@ -30,10 +31,12 @@
     setCfg(key, e.target.value === "" || !Number.isFinite(n) ? proDefaults(slug)[key] : Math.min(max, Math.max(min, Math.round(n))));
   };
   const st = $derived(stageOf(slug));
+  const sc = $derived(M.sched.find(x => x.slug === slug)); // estimated dates (late, finished on…)
   // progress / difficulty of this project; default values are not stored
   function setProg(key, v) {
     const next = { ...(S.prog[slug] || {}), [key]: v };
     if (v === null || v === undefined || v === "") delete next[key];
+    if (key === "st" && v === "done" && !next.doneAt) next.doneAt = isoDay(new Date()); // finished today unless changed
     if (next.st === "todo") delete next.st;
     if (next.coef === 1) delete next.coef;
     if (Object.keys(next).length) S.prog[slug] = next; else delete S.prog[slug];
@@ -101,7 +104,12 @@
         <label title="Évaluations qu’il te reste à passer (chacune coûte un point de correction)">
           <input class="mono" type="number" min="0" max={S.time.evals} step="1" value={evalsLeft(slug)} onchange={numProg("left", 0, S.time.evals)}> éval{evalsLeft(slug) > 1 ? "s" : ""} restante{evalsLeft(slug) > 1 ? "s" : ""}</label>
       {/if}
-      {#if st !== "evals"}
+      {#if st === "done"}
+        <label title="Jour où le projet a été terminé">le
+          <input class="day" type="date" value={S.prog[slug]?.doneAt ?? ""} onchange={e => e.target.value && setProg("doneAt", e.target.value)}></label>
+      {/if}
+      {#if sc?.late}<span class="late" title="Fin estimée le {dayTxt(new Date(+sc.estEnd - 1))}">{sc.auto ? "en retard" : "retard prévu"} : {sc.late} j</span>{/if}
+      {#if st !== "evals" && st !== "done"}
         <label class="coef" class:custom={coefOf(slug) !== 1} title="Difficulté pour toi : multiplie les heures du projet (1 = estimation de l’intra, 1,5 = 50 % de temps en plus, 0,75 = plus rapide)">
           diff. ×<input class="mono" type="number" min="0.25" max="5" step="0.25" value={coefOf(slug)} onchange={numProg("coef", 0.25, 5, 0.05)}></label>
       {/if}
@@ -150,6 +158,9 @@
   .prog label { display: inline-flex; align-items: center; gap: 3px }
   .prog input { width: 44px; font-size: 11.5px; padding: 1px 4px; text-align: right }
   .prog .coef { margin-left: auto }
+  .prog input.day { width: auto; text-align: left }
+  .prog .late { color: var(--bad); font-weight: 500 }
+  .st-done { border-left: 3px solid color-mix(in srgb, var(--good) 70%, var(--line)) }
   .prog .coef.custom input { color: var(--accent); font-weight: 600 }
   .st-wip { border-left: 3px solid color-mix(in srgb, var(--accent) 55%, var(--line)) }
   .st-evals { border-left: 3px solid color-mix(in srgb, var(--warn) 70%, var(--line)) }
