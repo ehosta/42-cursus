@@ -4,6 +4,15 @@ import { S, markOf, proCfg, planned, curXp, baseLevel } from "./state.svelte.js"
 import { M } from "./model.svelte.js";
 import { gainOf, issuesFor, monthTxt, CONTRACTS, rhythmTxt } from "./rules.js";
 
+const dayFr = d => d.toLocaleDateString("fr-FR");
+// dates of an item, as on the calendar (dates set by hand, delays, finished on…)
+function datesOf(s) {
+  const e = M.sched.find(x => x.slug === s);
+  if (!e) return "";
+  if (e.open) return `dès le ${dayFr(e.start)}, sans fin`;
+  return `${dayFr(e.start)} → ${dayFr(new Date(+e.end - 864e5))}${e.done ? " (terminé)" : e.late ? ` (retard ${e.late} j)` : ""}`;
+}
+
 function rows() {
   const out = [];
   let xp = curXp();
@@ -13,10 +22,11 @@ function rows() {
     const cats = S.tracked.flatMap(id => M.evals[id].cats.filter(c => c.used.includes(s)).map(c => `${id} ${c.label}`));
     const c = p.pro ? proCfg(s) : null;
     out.push({
-      phase: ph.name, i: i + 1, name: p.name, slug: s, xp: Math.round(gainOf(s)), h: p.h || "",
-      mark: markOf(s), team: p.pro ? "" : teamTxt(p.team), cats: cats.join(" / "), lv: lvOf(xp).toFixed(2),
-      contract: c ? `${CONTRACTS[c.contract]} · ${rhythmTxt(c)} · ${c.schoolH} h/sem école · ${c.months} mois` : "",
-      issues: issuesFor(s, i, M.where, M.tl[i].lvStart, M.tl[i]).map(x => x.text).join(" / "),
+      phase: ph.name, i: i + 1, name: p.name, slug: s, job: !!p.job, xp: p.job ? "" : Math.round(gainOf(s)), h: p.h || "",
+      mark: p.job ? "" : markOf(s), team: p.pro ? "" : teamTxt(p.team), cats: cats.join(" / "), lv: lvOf(xp).toFixed(2),
+      dates: datesOf(s),
+      contract: c ? `${CONTRACTS[c.contract]}${p.job ? " hors RNCP" : ""} · ${rhythmTxt(c)} · ${c.schoolH} h/sem école${Number(c.months) > 0 ? ` · ${c.months} mois` : ""}` : "",
+      issues: issuesFor(s, i, M.where, M.tl[i].lvStart, M.tl[i], M.sched).map(x => x.text).join(" / "),
     });
   }));
   return out;
@@ -28,8 +38,8 @@ export function toTxt() {
     `Niveau de départ ${baseLevel().toFixed(2)} · note par défaut ${S.mark} % (100 % max sur les projets sans bonus) · ${S.dbl ? "double comptage autorisé" : "sans double comptage"}`, ""];
   S.phases.forEach((ph, i) => {
     const t = M.tl[i];
-    lines.push(`== ${ph.name} · ${monthTxt(t.from)} → ${monthTxt(t.to)} (${t.weeks} sem., charge ${Number.isFinite(t.charge) ? Math.round(t.charge * 100) : "∞"} %) ==`);
-    r.filter(x => x.i === i + 1).forEach(x => lines.push(`- ${x.name} · +${fmt(x.xp)} XP${x.mark ? ` (${x.mark} %)` : ""}${x.h ? ` · ${x.h} h` : ""}${x.team ? ` · ${x.team}` : ""}${x.contract ? ` · ${x.contract}` : ""} · niv. ${x.lv}${x.cats ? `\n    compte en : ${x.cats}` : ""}${x.issues ? `\n    ⚠ ${x.issues}` : ""}`));
+    lines.push(`== ${ph.name} · ${monthTxt(t.from)} → ${monthTxt(t.to)} (${Math.round(t.weeks)} sem., charge ${Number.isFinite(t.charge) ? Math.round(t.charge * 100) : "∞"} %) ==`);
+    r.filter(x => x.i === i + 1).forEach(x => lines.push(`- ${x.name}${x.job ? "" : ` · +${fmt(x.xp)} XP`}${x.mark ? ` (${x.mark} %)` : ""}${x.h ? ` · ${x.h} h` : ""}${x.team ? ` · ${x.team}` : ""}${x.contract ? ` · ${x.contract}` : ""}${x.dates ? ` · ${x.dates}` : ""}${x.job ? "" : ` · niv. ${x.lv}`}${x.cats ? `\n    compte en : ${x.cats}` : ""}${x.issues ? `\n    ⚠ ${x.issues}` : ""}`));
     t.advice.forEach(a => lines.push(`  → ${a}`));
     lines.push("");
   });
@@ -46,8 +56,8 @@ export function toTxt() {
 
 export function toCsv() {
   const q = v => `"${String(v).replace(/"/g, '""')}"`;
-  const head = ["phase", "ordre", "projet", "slug", "xp", "note", "heures", "equipe", "contrat", "niveau_fin", "compte_en", "alertes"];
-  return [head.join(";"), ...rows().map(x => [x.phase, x.i, x.name, x.slug, x.xp, x.mark, x.h, x.team, x.contract, x.lv, x.cats, x.issues].map(q).join(";"))].join("\n");
+  const head = ["phase", "ordre", "projet", "slug", "xp", "note", "heures", "equipe", "contrat", "dates", "niveau_fin", "compte_en", "alertes"];
+  return [head.join(";"), ...rows().map(x => [x.phase, x.i, x.name, x.slug, x.xp, x.mark, x.h, x.team, x.contract, x.dates, x.lv, x.cats, x.issues].map(q).join(";"))].join("\n");
 }
 
 let downloads = null;

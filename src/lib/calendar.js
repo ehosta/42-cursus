@@ -121,9 +121,10 @@ export function toIcs(evs, name) {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//42 Cursus//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${esc(name)}`];
   for (const e of evs) {
+    const open = e.open; // a job without an end date: only its start
     lines.push("BEGIN:VEVENT", `UID:${e.id}@atelier-parcours`, `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${ymd(e.start)}`, `DTEND;VALUE=DATE:${ymd(addDays(e.end, 1))}`,
-      `SUMMARY:${esc(e.title)}`, `DESCRIPTION:${esc(e.detail || "")}`, "TRANSP:TRANSPARENT", "END:VEVENT");
+      `DTSTART;VALUE=DATE:${ymd(e.start)}`, `DTEND;VALUE=DATE:${ymd(addDays(open ? e.start : e.end, 1))}`,
+      `SUMMARY:${esc(open ? `Début · ${e.title}` : e.title)}`, `DESCRIPTION:${esc(e.detail || "")}`, "TRANSP:TRANSPARENT", "END:VEVENT");
   }
   lines.push("END:VCALENDAR");
   return lines.map(fold).join("\r\n") + "\r\n";
