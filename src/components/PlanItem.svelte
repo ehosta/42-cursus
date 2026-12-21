@@ -6,6 +6,7 @@
   import { dayTxt } from "../lib/alumni.js";
   import Tags from "./Tags.svelte";
   import DatesEditor from "./DatesEditor.svelte";
+  import { SQUEEZE, squeezeOf } from "../lib/goal.js";
 
   let { slug, i, lvStart } = $props();
   const p = $derived(P[slug]);
@@ -122,6 +123,14 @@
         <label class="coef" class:custom={coefOf(slug) !== 1} title="Difficulté pour toi : multiplie les heures du projet (1 = estimation de l’intra, 1,5 = 50 % de temps en plus, 0,75 = plus rapide)">
           diff. ×<input class="mono" type="number" min="0.25" max="5" step="0.25" value={coefOf(slug)} onchange={numProg("coef", 0.25, 5, 0.05)}></label>
       {/if}
+      {#if S.goal?.title && st !== "evals" && st !== "done"}
+        <select class="squeeze" class:on={squeezeOf(slug) !== "normal"} aria-label="Compression de {p.name} pour l’objectif RNCP"
+          title="Pour ton objectif RNCP : les projets « en premier » sont compressés deux fois plus, les « pas compressibles » gardent leur durée"
+          value={squeezeOf(slug)} onchange={e => setProg("squeeze", e.target.value === "normal" ? null : e.target.value)}>
+          {#each Object.entries(SQUEEZE) as [k, l]}<option value={k}>{l}</option>{/each}
+        </select>
+        {#if sc?.comp < 1}<span class="sq mono" title="Durée après compression, par rapport à l’estimation">⚡ {Math.round(sc.comp * 100)} %</span>{/if}
+      {/if}
     </div>
   {/if}
 
@@ -154,6 +163,9 @@
 </div>
 
 <style>
+  .squeeze { font-size: 11.5px; padding: 2px 4px; max-width: 150px }
+  .squeeze.on { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)) }
+  .sq { font-size: 11.5px; color: var(--warn); font-weight: 600 }
   .item { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; display: grid; gap: 4px; cursor: grab;
     transition: box-shadow .2s var(--ease), border-color .2s }
   .item:hover { box-shadow: var(--shadow-lift) }

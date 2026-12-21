@@ -59,7 +59,9 @@ function migrateJobs(d) {
 }
 
 // Fields that make up one "parcours" (what is saved, exported and imported).
-const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "mark", "dbl", "tracked", "time"];
+const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "goal", "mark", "dbl", "tracked", "time"];
+// RNCP goal: title id and the date wanted (YYYY-MM-DD), see goal.js
+const NO_GOAL = () => ({ title: "", end: "" });
 
 function cleanPhases(phases) {
   const seen = new Set();
@@ -99,7 +101,7 @@ export function fromPreset(pr) {
 const blank = () => ({
   name: "Mon parcours",
   level: 0, validated: {}, coreDone: false, tracked: [], mark: 100, dbl: 0,
-  marks: {}, pro: {}, prog: {}, time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
+  marks: {}, pro: {}, prog: {}, goal: NO_GOAL(), time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
   fav: [], themes: [], hideDone: true, favOnly: false, openOnly: false, hideObsolete: false, catFilter: "", sort: "score", q: "",
   view: "plan", graph: { scope: "all", focus: null, showDone: true, highlight: true, mode: "3d", isolated: true, v: 3 },
   // calendar page: view, event types shown, fixe / relatif, custom number of months, period shown ({ y, m } or null)
@@ -134,7 +136,7 @@ function initial() {
       // v3: 3D (free flight) becomes the default view once for everyone
       cal: { ...base.cal, ...(saved.cal || {}) },
       graph: saved.graph?.v === 3 ? { ...base.graph, ...saved.graph } : { ...base.graph, ...(saved.graph || {}), mode: "3d", v: 3 },
-      marks: saved.marks || {}, pro: saved.pro || {}, prog: saved.prog || {},
+      marks: saved.marks || {}, pro: saved.pro || {}, prog: saved.prog || {}, goal: { ...NO_GOAL(), ...(saved.goal || {}) },
       phases: cleanPhases(saved.phases),
     });
     delete base.example;
@@ -279,6 +281,7 @@ export function applyPlan(data) {
   S.marks = data.marks || {};
   S.pro = data.pro || {};
   S.prog = data.prog || {};
+  S.goal = { ...NO_GOAL(), ...(data.goal || {}) };
   if (data.mark) S.mark = Number(data.mark);
   else if (data.bonus) S.mark = data.bonus === "all" ? 125 : 100;
   if (data.dbl !== undefined) S.dbl = Number(data.dbl);

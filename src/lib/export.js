@@ -35,6 +35,7 @@ function rows() {
 export function toTxt() {
   const r = rows();
   const lines = [`${S.name} · exporté le ${new Date().toLocaleDateString("fr-FR")}`,
+    ...(M.goal ? [`Objectif : ${LABEL[M.goal.title].join(" · ")} avant le ${dayFr(M.goal.target)} · ${M.goal.fits ? `${M.goal.squeezed ? `${M.goal.squeezed} projets compressés, ` : ""}complet le ${dayFr(M.goal.end)}` : "impossible à tenir"}`] : []),
     `Niveau de départ ${baseLevel().toFixed(2)} · note par défaut ${S.mark} % (100 % max sur les projets sans bonus) · ${S.dbl ? "double comptage autorisé" : "sans double comptage"}`, ""];
   S.phases.forEach((ph, i) => {
     const t = M.tl[i];

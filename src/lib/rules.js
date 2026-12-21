@@ -94,7 +94,8 @@ function workOf(list) {
 }
 
 // One entry per phase with XP, levels, load, capacity, duration, dates and advice.
-export function timeline() {
+// comp: slug -> compression factor (< 1: the project is done faster, at more hours a week), from the RNCP goal (goal.js).
+export function timeline(comp = {}) {
   let xp = curXp();
   const t = S.time;
   const start = /^\d{4}-\d{2}$/.test(t.start) ? t.start : "2027-01";
@@ -112,10 +113,12 @@ export function timeline() {
     const projH = projects.reduce((a, s) => a + projHours(s), 0);
     const evalH = projects.reduce((a, s) => a + evalHours(s), 0);
     const load = projH + evalH;
+    const squeezed = projects.filter(s => (comp[s] ?? 1) < 1);
+    const compLoad = projects.reduce((a, s) => a + loadOf(s) * (comp[s] ?? 1), 0);
     // time the work needs at the hours available (contracts included); a phase holding only contracts is shown
     // alongside them and doesn't push the next phases
     const onlyPro = !projects.length && own.length > 0;
-    const natural = (advance(start0, load, contracts, t.hpw) - start0) / DAY;
+    const natural = (advance(start0, compLoad, contracts, t.hpw) - start0) / DAY;
     const need = natural / 7;
     const auto = Math.ceil(onlyPro ? Math.max(...own.map(c => endOf(c) - c.start)) / (7 * DAY) : need);
     // length: set as dates (ph.days, from the calendar or the phase editor), as weeks (ph.weeks), or automatic
@@ -130,7 +133,7 @@ export function timeline() {
     xp += gain;
     // The projects are placed inside (dates set by hand, delays and finished projects included) and the phase ends when
     // the last of them ends: the next phase starts from there.
-    const sched = placePhase(i, start0, factor, contracts, own);
+    const sched = placePhase(i, start0, factor, contracts, own, comp);
     const ends = sched.filter(e => e.kind === "project").map(e => +e.end);
     const from = new Date(onlyPro ? Math.min(...own.map(c => c.start)) : start0);
     const to = new Date(onlyPro ? Math.max(...own.map(endOf)) : ends.length ? Math.max(start0, ...ends) : plannedTo);
@@ -175,6 +178,7 @@ export function timeline() {
       const parts = during.map(c => `${c.name} du ${dateFr(new Date(Math.max(c.start, +from)))} au ${dateFr(new Date(Math.min(c.end, +to) - DAY))} (~${Math.round(c.cap)} h/sem)`);
       advice.push(`Le rythme change pendant la phase : ${parts.join(", ")} ; le reste du temps, ${t.hpw} h/sem (plusieurs contrats en même temps se cumulent). Les durées des projets en tiennent compte.`);
     }
+    if (squeezed.length) advice.push(`${squeezed.length} projet${squeezed.length > 1 ? "s" : ""} compressé${squeezed.length > 1 ? "s" : ""} pour tenir ton objectif RNCP (${squeezed.map(nameOf).join(", ")}) : il faudra y passer plus d’heures par semaine que prévu.`);
     if (onlyPro) advice.push("Cette phase ne contient que des contrats : ils sont posés à côté des autres phases, qui continuent pendant ce temps au rythme du contrat.");
         if (work && Number(work.workH) + Number(work.schoolH) > 55) advice.push(`${Number(work.workH) + Number(work.schoolH)} h/sem au total (entreprise + école) pendant les semaines de travail : c’est beaucoup sur plusieurs mois, garde du temps de repos.`);
     if (charge > 1.05 && Number.isFinite(charge)) advice.push(`Surcharge : il faudrait ~${Math.ceil(need)} semaines pour tout finir. Allonge la phase ou retire un projet.`);
@@ -202,7 +206,7 @@ const fromIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T00:00
 export const schedule = tl => tl.flatMap(t => t.sched);
 // Items of phase i from `from` (ms): projects one after the other at the hours available, times `factor` (the phase's
 // planned length over the time the work needs); contracts at their own dates.
-function placePhase(i, from, factor, contracts, own) {
+function placePhase(i, from, factor, contracts, own, comp = {}) {
   const out = [], hpw = S.time.hpw;
   const projects = S.phases[i].items.filter(s => !P[s].pro);
   let cur = from, k = 0;
@@ -213,8 +217,9 @@ function placePhase(i, from, factor, contracts, own) {
     const estStart = cur;
     let start = +(fromIso(pr.from) ?? cur);
     const stretch = (a, b) => a + (b - a) * factor;
-    const estEnd = stretch(start, advance(start, load, contracts, hpw));
-    const estSubmit = stretch(start, advance(start, projHours(s), contracts, hpw));
+    const c = comp[s] ?? 1; // compression for the RNCP goal
+    const estEnd = stretch(start, advance(start, load * c, contracts, hpw));
+    const estSubmit = stretch(start, advance(start, projHours(s) * c, contracts, hpw));
     const until = fromIso(pr.until);
     let end, submit, auto = false;
     if (st === "done") {
@@ -238,7 +243,7 @@ function placePhase(i, from, factor, contracts, own) {
       estStart: new Date(estStart), estEnd: new Date(estEnd), estSubmit: new Date(estSubmit), setStart: !!fromIso(pr.from), setEnd: !!until && st !== "done",
       done: st === "done", late: st !== "done" && days > 0 ? days : 0, early: st !== "done" && days < 0 ? -days : 0, auto,
       during: during.map(c => ({ slug: c.slug, name: c.name, job: !!c.job, cap: c.cap, from: new Date(Math.max(c.start, start)), to: new Date(Math.min(c.end, end)) })),
-      work: workOf(during), rate: avgCap(start, end, contracts, hpw) });
+      work: workOf(during), rate: avgCap(start, end, contracts, hpw), comp: st === "done" || until ? 1 : c });
     cur = Math.max(cur, end); // the next project starts when this one ends (never before the previous ones)
   }
   for (const c of own) out.push({ slug: c.slug, phase: i, kind: "pro", job: c.job, open: !Number.isFinite(c.end), start: new Date(c.start),
@@ -263,6 +268,12 @@ export function issuesFor(slug, idx, where, lvStart, phaseInfo, sched = null) {
   }
   if (sched && p.pro) out.push(...contractIssues(slug, sched));
   if (p.job) return out; // a job has no prerequisites, level or evaluations
+  const sq = sched?.find(e => e.slug === slug && e.kind === "project");
+  if (sq && sq.comp < 1) {
+    const pct = Math.round(sq.comp * 100), need = Math.round(sq.rate / sq.comp);
+    out.push({ kind: sq.comp <= 0.6 ? "bad" : "warn", squeeze: true,
+      text: `Compressé à ${pct} % de sa durée pour ton objectif RNCP : ~${need} h/sem au lieu de ~${Math.round(sq.rate)}${sq.comp <= 0.6 ? ", difficile à tenir longtemps" : ""}.` });
+  }
   const ok = s => done(s) || (where[s] !== undefined && where[s] < idx);
   for (const s of p.all.filter(s => !ok(s))) {
     if (where[s] === idx) out.push({ kind: "warn", text: `${nameOf(s)} est dans la même phase : il doit être validé avant.` });

@@ -2,11 +2,15 @@
 import { TITLES } from "./catalog.js";
 import { S, phaseIndex, baseLevel } from "./state.svelte.js";
 import { alumni } from "./alumni.js";
-import { timeline, evaluate, proStatus, schedule } from "./rules.js";
+import { evaluate, proStatus, schedule } from "./rules.js";
+import { planWithGoal } from "./goal.js";
 
 class Model {
   where = $derived.by(phaseIndex);
-  tl = $derived.by(timeline);
+  // timeline, compressed to reach the RNCP goal when one is set (goal.js)
+  plan = $derived.by(planWithGoal);
+  tl = $derived(this.plan.tl);
+  goal = $derived(this.plan.goal);
   sched = $derived.by(() => schedule(this.tl));
   evals = $derived.by(() => Object.fromEntries(TITLES.map(t => [t.id, evaluate(t.id)])));
   pro = $derived.by(proStatus);

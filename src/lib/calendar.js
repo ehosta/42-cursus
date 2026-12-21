@@ -33,11 +33,12 @@ export function events(sched, tl, al) {
     }
     const evalTxt = `${e.evals} éval${e.evals > 1 ? "s" : ""}`;
     const lateTxt = e.late ? `en retard de ${e.late} j · ` : "";
+    const compTxt = e.comp < 1 && !e.done ? ` · compressé à ${Math.round(e.comp * 100)} % (objectif RNCP)` : "";
     // contracts running meanwhile: the project goes at their pace (e.g. across the end of an internship)
     const short = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
     const workTxt = e.done || !e.during?.length ? "" : ` · pendant ${e.during.map(c => `${c.name} (~${Math.round(c.cap)} h/sem${+c.from > +e.start ? ` dès le ${short(c.from)}` : ""}${+c.to < +e.end ? ` jusqu’au ${short(new Date(+c.to - 864e5))}` : ""})`).join(", ")}, soit ~${Math.round(e.rate)} h/sem en moyenne`;
     out.push({ id: `prj-${e.slug}`, kind: "project", slug: e.slug, phase: e.phase, alt: e.alt, late: e.late, done: e.done, start: day(e.start), end: lastDay(e.start, e.end),
-      title: p.name, detail: e.done ? `terminé le ${dayTxt(lastDay(e.start, e.end))}` : lateTxt + (e.stage === "evals" ? `plus que ${evalTxt}` : `rendu vers le ${dayTxt(e.submit)}, puis ${evalTxt}`) + workTxt });
+      title: p.name, detail: e.done ? `terminé le ${dayTxt(lastDay(e.start, e.end))}` : lateTxt + (e.stage === "evals" ? `plus que ${evalTxt}` : `rendu vers le ${dayTxt(e.submit)}, puis ${evalTxt}`) + compTxt + workTxt });
     if (!e.done) out.push({ id: `sub-${e.slug}`, kind: "submit", slug: e.slug, phase: e.phase, start: day(e.submit), end: day(e.submit),
       title: `Rendu · ${p.name}`, short: p.name, detail: `${evalTxt} à passer, validation estimée le ${dayTxt(lastDay(e.start, e.end))}` });
   }

@@ -5,6 +5,8 @@
   import { gainOf, monthTxt } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
   const al = $derived(M.alumni);
+  const G = $derived(M.goal);
+  const weeksBetween = (a, b) => Math.ceil((b - a) / (7 * 864e5));
 
   const plan = $derived(planned());
   const gain = $derived(plan.reduce((a, s) => a + gainOf(s), 0));
@@ -42,6 +44,28 @@
     {#if totals.over}<p class="warnline">⚠ {totals.over} phase{totals.over > 1 ? "s" : ""} en surcharge</p>{/if}
     {#if !M.pro.ok}<p class="warnline" title="Il faut 2 expériences pro (la 2ᵉ après la 1ʳᵉ), ou une expérience puis une alternance.">⚠ {M.pro.warn || "Expérience pro à placer"}</p>
     {:else if M.pro.warn}<p class="warnline">⚠ {M.pro.warn}</p>{/if}
+  </div>
+
+  <div class="panel goal">
+    <h3>Objectif RNCP</h3>
+    <div class="grow">
+      <select aria-label="Titre visé" bind:value={S.goal.title}>
+        <option value="">Aucun</option>
+        {#each TITLES as t}<option value={t.id}>{LABEL[t.id].join(" · ")}</option>{/each}
+      </select>
+      <input type="date" aria-label="Date de fin souhaitée" bind:value={S.goal.end} disabled={!S.goal.title}>
+    </div>
+    {#if !S.goal.title}
+      <p class="note">Choisis un titre et une date : les projets avant lui sont compressés autant que nécessaire (jusqu’à la moitié de leur durée) pour qu’il soit complet à temps.</p>
+    {:else if !G}
+      <p class="note">Indique la date à laquelle tu veux ce titre.</p>
+    {:else if G.fits && !G.squeezed}
+      <p class="ok">✓ Tient sans compresser : titre complet le {dayTxt(G.end)}.</p>
+    {:else if G.fits}
+      <p class="warnline">⚡ {G.squeezed} projet{G.squeezed > 1 ? "s" : ""} compressé{G.squeezed > 1 ? "s" : ""} pour finir le {dayTxt(G.end)} (sinon le {dayTxt(G.uncompressed)}). Choisis sur chaque carte ceux à compresser en premier.</p>
+    {:else}
+      <p class="badline">✕ {G.level ? `Niveau ${G.level} jamais atteint avec ce parcours : ajoute des projets avant de viser une date.` : G.pro ? `${nameOf(G.pro)} se termine le ${dayTxt(G.proEnd)} : compresser les projets n’y change rien. Avance ou raccourcis l’expérience pro, ou recule la date.` : ""}{#if !G.level && !G.pro}Impossible même en compressant au maximum : {G.end ? `au mieux le ${dayTxt(G.end)}, ${weeksBetween(G.target, G.end)} sem. trop tard` : "le niveau requis n’est pas atteint avec ce parcours"}. Allège le parcours, recule la date ou rends des projets compressibles.{/if}</p>
+    {/if}
   </div>
 
   {#if al}
@@ -108,6 +132,12 @@
 </aside>
 
 <style>
+  .goal h3 { margin: 0 0 8px; font: 600 12px var(--f-body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+  .goal .grow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px }
+  .goal select, .goal input { font-size: 12.5px; min-width: 0 }
+  .goal p { margin: 8px 0 0; font-size: 12.5px }
+  .goal .ok { color: var(--good) }
+  .goal .badline { color: var(--bad) }
   .pick { display: grid; gap: 10px; justify-items: start; font-size: 13.5px }
   .pick p { margin: 0; color: var(--muted) }
   .summary { display: grid; gap: 12px; align-content: start }
