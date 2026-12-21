@@ -3,7 +3,7 @@
   // turn-ins, work experiences, phases and alumnization deadlines. Exportable as .ics.
   import { S } from "../lib/state.svelte.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
-  import { events, monthGrid, KINDS, groupOf, sameDay, day, toIcs } from "../lib/calendar.js";
+  import { events, monthGrid, yearDays, KINDS, groupOf, sameDay, day, addDays, toIcs } from "../lib/calendar.js";
   import { dayTxt } from "../lib/alumni.js";
   import { download, slugify } from "../lib/export.js";
 
@@ -23,7 +23,44 @@
   // start on this month if the parcours covers it, else on its first month
   const startMonth = () => { const d = range[0] <= today && today <= range[1] ? today : range[0]; return { y: d.getFullYear(), m: d.getMonth() }; };
   let cur = $state(startMonth());
-  const shift = n => { const d = new Date(cur.y, cur.m + n, 1); cur = { y: d.getFullYear(), m: d.getMonth() }; };
+  const shift = n => { const d = new Date(cur.y, cur.m + (view === "year" ? 12 * n : n), 1); cur = { y: d.getFullYear(), m: d.getMonth() }; };
+  const year = $derived(yearDays(cur.y, evs));
+  let selDay = $state(null); // year view: day clicked, with its events
+  const pick = x => { selDay = null; sel = x; };
+  const openMonth = m => { cur = { y: cur.y, m }; view = "month"; };
+  // timeline views ("frise"): 12 months or 5 years spread horizontally
+  const isLine = $derived(view === "line" || view === "five");
+  const tFrom = $derived(new Date(cur.y, 0, 1));
+  const tTo = $derived(new Date(cur.y + (view === "five" ? 5 : 1), 0, 1));
+  const pct = d => Math.min(100, Math.max(0, ((d - tFrom) / (tTo - tFrom)) * 100));
+  const wpct = e => Math.max(0.15, pct(addDays(e.end, 1)) - pct(e.start));
+  let lineW = $state(900);
+  // right edge of a bar including its label (labels may run past short bars), in % of the track
+  const reach = e => Math.max(pct(addDays(e.end, 1)), pct(e.start) + ((e.title.length * 6.6 + 14) / Math.max(200, lineW - 146)) * 100);
+  function pack(list) {
+    const lanes = [];
+    for (const e of list) {
+      let i = lanes.findIndex(l => l.end <= pct(e.start) + 0.01);
+      if (i < 0) { i = lanes.length; lanes.push({ items: [], end: 0 }); }
+      lanes[i].items.push(e); lanes[i].end = reach(e);
+    }
+    return lanes.map(l => l.items);
+  }
+  const line = $derived.by(() => {
+    const vis = evs.filter(e => e.end >= tFrom && e.start < tTo);
+    const projects = pack(vis.filter(e => e.kind === "project"));
+    const laneOf = Object.fromEntries(projects.flatMap((l, i) => l.map(e => [e.slug, i])));
+    const phases = show.phase ? M.tl.filter(t => t.to >= tFrom && t.from < tTo).map(t => ({ t, e: all.find(e => e.id === `ph-${t.i}`) })) : [];
+    const ticks = [];
+    for (let d = new Date(tFrom); d < tTo; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      const m = d.getMonth();
+      if (view === "five" ? m % 3 === 0 : true) ticks.push({ d, x: pct(d), year: m === 0,
+        label: view === "five" ? (m === 0 ? String(d.getFullYear()) : "") : d.toLocaleDateString("fr-FR", { month: "short" }) });
+    }
+    return { projects, laneOf, phases, ticks, pros: pack(vis.filter(e => e.kind === "pro")),
+      submits: vis.filter(e => e.kind === "submit"), alumni: vis.filter(e => e.kind === "level" || e.kind === "gap" || e.kind === "limit") };
+  });
+  const dayColor = x => { const p = x.spans.find(e => e.kind === "project") || x.spans[0]; return p ? colorOf(p) : null; };
   const goToday = () => { cur = { y: today.getFullYear(), m: today.getMonth() }; };
   const weeks = $derived(monthGrid(cur.y, cur.m, evs));
   const title = $derived(new Date(cur.y, cur.m, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" }));
@@ -56,19 +93,26 @@
 </script>
 
 <main class="cal-page">
-  <div class="bar">
+  <div class="toolbar">
     <div class="nav">
       <button type="button" class="btn small" onclick={goToday}>Aujourd’hui</button>
       {#if view === "month"}
         <button type="button" class="icon-btn" aria-label="Mois précédent" onclick={() => shift(-1)}>‹</button>
         <button type="button" class="icon-btn" aria-label="Mois suivant" onclick={() => shift(1)}>›</button>
         <h2>{title}</h2>
+      {:else if view === "year" || isLine}
+        <button type="button" class="icon-btn" aria-label="Année précédente" onclick={() => shift(-1)}>‹</button>
+        <button type="button" class="icon-btn" aria-label="Année suivante" onclick={() => shift(1)}>›</button>
+        <h2>{view === "five" ? `${cur.y} – ${cur.y + 4}` : cur.y}</h2>
       {:else}
         <h2>Agenda</h2>
       {/if}
     </div>
     <div class="seg" role="group" aria-label="Vue">
       <button type="button" aria-pressed={view === "month"} onclick={() => (view = "month")}>Mois</button>
+      <button type="button" aria-pressed={view === "year"} onclick={() => (view = "year")}>Année</button>
+      <button type="button" aria-pressed={view === "line"} onclick={() => (view = "line")} title="Les 12 mois de l’année étalés en frise">12 mois</button>
+      <button type="button" aria-pressed={view === "five"} onclick={() => (view = "five")} title="Les 5 années à venir étalées en frise">5 ans</button>
       <button type="button" aria-pressed={view === "agenda"} onclick={() => (view = "agenda")}>Agenda</button>
     </div>
     <button type="button" class="btn small" onclick={exportIcs} title="Fichier .ics à importer dans Google Agenda, Apple Calendrier ou Outlook">Exporter .ics</button>
@@ -106,6 +150,81 @@
           </div>
         {/each}
       </div>
+    {:else if isLine}
+      <div class="line" class:five={view === "five"} bind:clientWidth={lineW}>
+        <div class="row axis"><span class="lab"></span>
+          <div class="track">
+            {#each line.ticks as k}<span class="tick" class:yr={k.year} style="left:{k.x}%">{k.label}</span>{/each}
+          </div>
+        </div>
+        {#if line.phases.length}
+          <div class="row"><span class="lab">Phases</span>
+            <div class="track">
+              {#each line.phases as { t, e }}
+                <button type="button" class="bar ph" class:sel={sel?.id === e?.id} style="left:{pct(t.from)}%; width:{Math.max(0.15, pct(t.to) - pct(t.from))}%; --c:{PALETTE[t.i % PALETTE.length]}"
+                  title="{S.phases[t.i].name} · {dayTxt(t.from)} → {dayTxt(t.to)}" onclick={() => e && pick(e)}>{S.phases[t.i].name}</button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+        {#each line.projects as lane, li}
+          <div class="row"><span class="lab">{li ? "" : "Projets"}</span>
+            <div class="track">
+              {#each lane as e (e.id)}
+                <button type="button" class="bar prj" class:alt={e.alt} class:sel={sel?.id === e.id} class:past={e.end < today} style="left:{pct(e.start)}%; width:{wpct(e)}%; --c:{colorOf(e)}"
+                  title="{e.title} · {span(e)} · {e.detail}" onclick={() => pick(e)}><span>{e.title}</span></button>
+              {/each}
+              {#each line.submits.filter(s => line.laneOf[s.slug] === li) as s (s.id)}
+                <button type="button" class="pin sub" style="left:{pct(s.start)}%; --c:{colorOf(s)}" title="{s.title} · {dayTxt(s.start)}" aria-label={s.title} onclick={() => pick(s)}></button>
+              {/each}
+            </div>
+          </div>
+        {/each}
+        {#each line.pros as lane, li}
+          <div class="row"><span class="lab">{li ? "" : "Expériences pro"}</span>
+            <div class="track">
+              {#each lane as e (e.id)}
+                <button type="button" class="bar pro" class:sel={sel?.id === e.id} style="left:{pct(e.start)}%; width:{wpct(e)}%; --c:var(--pro)"
+                  title="{e.title} · {span(e)} · {e.detail}" onclick={() => pick(e)}>{e.title}</button>
+              {/each}
+            </div>
+          </div>
+        {/each}
+        {#if line.alumni.length}
+          <div class="row"><span class="lab">Alumnisation</span>
+            <div class="track">
+              {#each line.alumni as e (e.id)}
+                <button type="button" class="pin al" class:bad={e.bad} class:sel={sel?.id === e.id} style="left:{pct(e.start)}%; --c:{colorOf(e)}"
+                  title="{e.title} · {dayTxt(e.start)} · {e.detail}" onclick={() => pick(e)}><span>{e.kind === "level" ? e.title.match(/\d+/)?.[0] : "!"}</span></button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+        {#if today >= tFrom && today < tTo}<div class="now" style="--x:{pct(today)}"><span>aujourd’hui</span></div>{/if}
+        {#if !line.projects.length && !line.pros.length && !line.alumni.length}<p class="note pad">Rien de prévu sur cette période.</p>{/if}
+      </div>
+    {:else if view === "year"}
+      <div class="year">
+        {#each year as mo}
+          <div class="mini">
+            <button type="button" class="mname" onclick={() => openMonth(mo.m)}>{new Date(cur.y, mo.m, 1).toLocaleDateString("fr-FR", { month: "long" })}</button>
+            <div class="mgrid">
+              {#each WD as d}<span class="mwd">{d[0]}</span>{/each}
+              {#each { length: mo.blanks } as _}<span></span>{/each}
+              {#each mo.days as x}
+                {@const c = dayColor(x)}
+                <button type="button" class="md" class:has={c} class:pro={x.spans.length && x.spans.every(e => e.kind === "pro")} class:today={sameDay(x.d, today)}
+                  class:past={x.d < today} class:pick={selDay && sameDay(selDay.d, x.d)} style={c ? `--c:${c}` : ""}
+                  title="{x.d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}{[...x.spans, ...x.marks].map(e => `\n· ${e.title}`).join('')}"
+                  onclick={() => { sel = null; selDay = x; }}>
+                  {x.d.getDate()}
+                  {#if x.marks.length}<i class="mk" class:bad={x.marks.some(e => e.bad)} class:sub={x.marks.every(e => e.kind === "submit")}></i>{/if}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/each}
+      </div>
     {:else}
       <div class="agenda">
         {#each agenda as g}
@@ -125,7 +244,20 @@
     {/if}
 
     <aside class="side">
-      {#if sel}
+      {#if selDay && !sel}
+        <div class="card" style="--c:{dayColor(selDay) || 'var(--line)'}">
+          <p class="kind">{selDay.d.toLocaleDateString("fr-FR", { weekday: "long" })}</p>
+          <h3>{dayTxt(selDay.d)}</h3>
+          {#if selDay.spans.length + selDay.marks.length}
+            <ul class="daylist">
+              {#each [...selDay.marks, ...selDay.spans] as e}
+                <li><button type="button" class="dot" style="--c:{colorOf(e)}" onclick={() => pick(e)}><b>{e.title}</b></button></li>
+              {/each}
+            </ul>
+          {:else}<p class="muted">Rien de prévu ce jour-là.</p>{/if}
+          <div class="acts"><button type="button" class="btn small ghost" onclick={() => (selDay = null)}>Fermer</button></div>
+        </div>
+      {:else if sel}
         <div class="card" style="--c:{colorOf(sel)}">
           <p class="kind">{KINDS[groupOf(sel.kind)]}{sel.phase !== undefined ? ` · ${S.phases[sel.phase]?.name}` : ""}</p>
           <h3>{sel.title}</h3>
@@ -145,7 +277,7 @@
           <p><span class="sw" style="background:{PALETTE[t.i % PALETTE.length]}"></span>{S.phases[t.i].name}
             <span class="muted mono">{dayTxt(t.from)} → {dayTxt(t.to)}</span></p>
         {/each}
-        <p class="note">↗ rendu estimé (passage en évals) · ◆ échéance d’alumnisation · ⚠ échéance à risque</p>
+        <p class="note">↗ rendu estimé (passage en évals) · ◆ échéance d’alumnisation · ⚠ échéance à risque. Vue année : point bleu = rendu, vert = échéance tenue, rouge = à risque.</p>
       </div>
     </aside>
   </div>
@@ -154,7 +286,7 @@
 
 <style>
   .cal-page { max-width: 1640px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right, 0px)) 56px max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 12px }
-  .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center }
   .nav { display: flex; align-items: center; gap: 6px; margin-right: auto }
   .nav h2 { font-size: 22px; margin-left: 6px; text-transform: capitalize }
   .nav .icon-btn { font-size: 20px; color: var(--muted) }
@@ -192,6 +324,55 @@
   .ev.cr { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0 }
   .ev.past { opacity: .55 }
   .ev.sel { outline: 2px solid var(--c); outline-offset: 1px }
+
+  /* timeline ("frise") */
+  .line { --lab: 118px; position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 14px 14px; display: grid; gap: 4px; overflow: hidden }
+  .row { display: grid; grid-template-columns: var(--lab) minmax(0, 1fr); align-items: center; min-height: 26px }
+  .lab { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted) }
+  .track { position: relative; height: 24px }
+  .axis .track { height: 22px; border-bottom: 1px solid var(--line) }
+  .tick { position: absolute; bottom: 0; height: 100%; padding-left: 4px; border-left: 1px solid var(--line); font-size: 11px; color: var(--muted); text-transform: capitalize; white-space: nowrap }
+  .tick.yr { border-left-color: color-mix(in srgb, var(--fg) 35%, var(--line)); color: var(--fg); font-weight: 600 }
+  .bar { position: absolute; top: 2px; height: 20px; border: 0; padding: 0 6px; border-radius: 5px; font-size: 11.5px; line-height: 20px; text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); font-weight: 500;
+    background: color-mix(in srgb, var(--c) 24%, var(--surface)); box-shadow: inset 3px 0 0 var(--c) }
+  .bar.alt { background: color-mix(in srgb, var(--c) 40%, var(--surface)) }
+  .bar:hover { background: color-mix(in srgb, var(--c) 50%, var(--surface)); z-index: 2; overflow: visible; min-width: max-content }
+  .bar.ph { background: color-mix(in srgb, var(--c) 14%, var(--surface)); box-shadow: inset 0 3px 0 var(--c); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em }
+  .bar.pro { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, var(--surface)) 0 6px, color-mix(in srgb, var(--c) 28%, var(--surface)) 6px 12px) }
+  .bar.past { opacity: .55 }
+  .bar.sel, .pin.sel { outline: 2px solid var(--c); outline-offset: 1px; z-index: 3 }
+  /* project names may run past a short bar (lanes leave room for them) */
+  .bar.prj { overflow: visible }
+  .bar.prj span { position: relative; z-index: 1; white-space: nowrap }
+  .pin { position: absolute; top: 3px; translate: -50% 0; border: 0; padding: 0; z-index: 2 }
+  .pin.sub { top: -3px; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--c); background: none }
+  .pin.al { width: 18px; height: 18px; rotate: 45deg; border-radius: 3px; background: color-mix(in srgb, var(--c) 25%, var(--surface)); border: 1.5px solid var(--c);
+    font-size: 9.5px; font-weight: 700; color: var(--c); display: grid; place-items: center }
+  .pin.al span { rotate: -45deg; line-height: 1 }
+  .now { position: absolute; top: 8px; bottom: 8px; left: calc(14px + var(--lab) + (100% - 28px - var(--lab)) * var(--x) / 100); width: 2px; background: var(--accent); pointer-events: none; z-index: 4 }
+  .now span { position: absolute; top: -2px; left: 4px; font-size: 10px; color: var(--accent); white-space: nowrap }
+  .pad { padding: 12px 0 }
+
+  /* year */
+  .year { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px }
+  .mname { border: 0; background: none; padding: 2px 4px; font: 600 14px var(--f-display); text-transform: capitalize; border-radius: 6px; margin-bottom: 4px }
+  .mname:hover { color: var(--accent); background: var(--sunk) }
+  .mgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px }
+  .mwd { font-size: 10px; color: var(--faint); text-align: center; text-transform: uppercase }
+  .md { position: relative; border: 0; padding: 0; aspect-ratio: 1; display: grid; place-items: center; font-size: 11px; border-radius: 5px;
+    background: transparent; color: var(--muted); font-variant-numeric: tabular-nums }
+  .md:hover { background: var(--sunk); color: var(--fg) }
+  .md.has { background: color-mix(in srgb, var(--c) 30%, var(--surface)); color: var(--fg) }
+  .md.has:hover { background: color-mix(in srgb, var(--c) 45%, var(--surface)) }
+  .md.pro { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--pro) 18%, var(--surface)) 0 4px, color-mix(in srgb, var(--pro) 30%, var(--surface)) 4px 8px) }
+  .md.past { opacity: .55 }
+  .md.today { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 600 }
+  .md.pick { outline: 2px solid var(--fg); outline-offset: 1px }
+  .mk { position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 999px; background: var(--good) }
+  .mk.sub { background: var(--accent) }
+  .mk.bad { background: var(--bad) }
+  .daylist { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; font-size: 13px }
 
   /* agenda */
   .agenda { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 18px 14px }
