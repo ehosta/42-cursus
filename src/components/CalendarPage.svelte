@@ -1,3 +1,9 @@
+<script module>
+  // Kept while the app is open (not saved): the selected event / day, and whether a relative period was re-anchored
+  // on today this session.
+  const session = { sel: null, selDay: null, anchored: false };
+</script>
+
 <script>
   // Global calendar of the parcours (like Google Agenda): month grid or agenda list, with estimated project dates,
   // turn-ins, work experiences, phases and alumnization deadlines. Exportable as .ics.
@@ -13,9 +19,11 @@
   const WD = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
   const today = day(new Date());
 
-  let view = $state("month");
-  let show = $state(Object.fromEntries(Object.keys(KINDS).map(k => [k, true])));
-  let sel = $state(null);
+  // settings saved with the rest of the state (S.cal), so they survive a page change or a reload
+  const C = S.cal;
+  let view = $state(C.view || "month");
+  let show = $state(Object.fromEntries(Object.keys(KINDS).map(k => [k, C.show?.[k] ?? true])));
+  let sel = $state(session.sel);
   // the selected event, kept up to date when its dates change
   const ev = $derived(sel ? all.find(e => e.id === sel.id) ?? sel : null);
   // its schedule entry (project or work experience), whose dates can be set by hand
@@ -35,26 +43,45 @@
 
   // start on this month if the parcours covers it, else on its first month
   const startMonth = () => { const d = range[0] <= today && today <= range[1] ? today : range[0]; return { y: d.getFullYear(), m: d.getMonth() }; };
-  let cur = $state(startMonth());
+  // saved period; a relative period starts again from this month when the app is opened another day
+  let cur = $state(C.cur && !(C.rel && !session.anchored) ? { ...C.cur } : C.rel ? { y: today.getFullYear(), m: today.getMonth() } : startMonth());
+  session.anchored = true;
   // year-like views (Année, 12 mois, 5 ans): "fixe" = calendar years from January, "relatif" = from the month shown
   // (today's month when switching), moving one month at a time
-  let rel = $state(false);
-  const multi = $derived(view === "year" || view === "line" || view === "five");
+  let rel = $state(!!C.rel);
+  // year-like views with arrows: Année, 12 mois, custom number of months ("Jusqu'à la fin" has a fixed range)
+  const multi = $derived(view === "year" || view === "line" || view === "custom");
+  let nMonths = $state(C.months || 24);
+  $effect(() => { Object.assign(S.cal, { view, show: { ...show }, rel, months: nMonths, cur: { ...cur } }); });
+  $effect(() => { session.sel = sel; session.selDay = selDay; });
+  const setMonths = v => { const n = Math.round(Number(v)); nMonths = Number.isFinite(n) ? Math.min(120, Math.max(2, n)) : 24; };
   const shift = n => { const d = new Date(cur.y, cur.m + (multi && !rel ? 12 * n : n), 1); cur = { y: d.getFullYear(), m: d.getMonth() }; };
   function setRel(on) {
     rel = on;
     if (on) cur = { y: today.getFullYear(), m: today.getMonth() };
   }
   const year = $derived(yearDays(cur.y, evs, rel ? cur.m : 0));
-  let selDay = $state(null); // year view: day clicked, with its events
+  let selDay = $state(session.selDay); // year view: day clicked, with its events
   const pick = x => { selDay = null; sel = x; };
   const openMonth = mo => { cur = { y: mo.y, m: mo.m }; view = "month"; };
   // timeline views ("frise"): 12 months or 5 years spread horizontally
-  const isLine = $derived(view === "line" || view === "five");
-  const tFrom = $derived(new Date(cur.y, rel ? cur.m : 0, 1));
-  const tTo = $derived(new Date(tFrom.getFullYear(), tFrom.getMonth() + (view === "five" ? 60 : 12), 1));
+  const isLine = $derived(view === "line" || view === "custom" || view === "end");
+  // "Jusqu'à la fin": up to the last thing planned; fixe = whole calendar years, relatif = from this month
+  const tFrom = $derived(view === "end"
+    ? (rel ? new Date(today.getFullYear(), today.getMonth(), 1) : new Date(range[0].getFullYear(), 0, 1))
+    : new Date(cur.y, rel ? cur.m : 0, 1));
+  // end of the work: last project / work experience / phase (alumnization deadlines go on after the parcours)
+  const workEnd = $derived(day(new Date(Math.max(+range[0], ...M.sched.map(e => +e.end - 1), ...M.tl.map(t => +t.to - 1)))));
+  const tTo = $derived.by(() => {
+    if (view !== "end") return new Date(tFrom.getFullYear(), tFrom.getMonth() + (view === "custom" ? nMonths : 12), 1);
+    const end = rel ? new Date(workEnd.getFullYear(), workEnd.getMonth() + 1, 1) : new Date(workEnd.getFullYear() + 1, 0, 1);
+    return end > tFrom ? end : new Date(tFrom.getFullYear(), tFrom.getMonth() + 1, 1);
+  });
+  const spanMonths = $derived((tTo.getFullYear() - tFrom.getFullYear()) * 12 + tTo.getMonth() - tFrom.getMonth());
+  const long = $derived(spanMonths > 24); // long ranges: a tick every 3 months, years labelled
   const monthYear = d => d.toLocaleDateString("fr-FR", { month: "short", year: "numeric" });
-  const rangeTitle = $derived(!rel ? (view === "five" ? `${cur.y} – ${cur.y + 4}` : String(cur.y))
+  const rangeTitle = $derived(tFrom.getMonth() === 0 && tTo.getMonth() === 0
+    ? (spanMonths === 12 ? String(tFrom.getFullYear()) : `${tFrom.getFullYear()} – ${tTo.getFullYear() - 1}`)
     : `${monthYear(tFrom)} – ${monthYear(new Date(tTo.getFullYear(), tTo.getMonth() - 1, 1))}`);
   const pct = d => Math.min(100, Math.max(0, ((d - tFrom) / (tTo - tFrom)) * 100));
   const wpct = e => Math.max(0.15, pct(addDays(e.end, 1)) - pct(e.start));
@@ -79,8 +106,8 @@
     for (let d = new Date(tFrom); d < tTo; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
       const m = d.getMonth();
       const first = +d === +tFrom;
-      if (view === "five" ? m % 3 === 0 || first : true) ticks.push({ d, x: pct(d), year: m === 0,
-        label: view === "five" ? (m === 0 ? String(d.getFullYear()) : first ? monthYear(d) : "")
+      if (long ? (spanMonths > 72 ? m === 0 : m % 3 === 0) || first : true) ticks.push({ d, x: pct(d), year: m === 0,
+        label: long ? (m === 0 ? String(d.getFullYear()) : first && m <= 9 ? monthYear(d) : "")
           : rel && (m === 0 || first) ? d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }) : d.toLocaleDateString("fr-FR", { month: "short" }) });
     }
     return { projects, laneOf, phases, ticks, pros: pack(vis.filter(e => e.kind === "pro")),
@@ -127,12 +154,17 @@
         <button type="button" class="icon-btn" aria-label="Mois suivant" onclick={() => shift(1)}>›</button>
         <h2>{title}</h2>
       {:else if view === "year" || isLine}
-        <button type="button" class="icon-btn" aria-label={rel ? "Mois précédent" : "Année précédente"} onclick={() => shift(-1)}>‹</button>
-        <button type="button" class="icon-btn" aria-label={rel ? "Mois suivant" : "Année suivante"} onclick={() => shift(1)}>›</button>
+        {#if multi}
+          <button type="button" class="icon-btn" aria-label={rel ? "Mois précédent" : "Année précédente"} onclick={() => shift(-1)}>‹</button>
+          <button type="button" class="icon-btn" aria-label={rel ? "Mois suivant" : "Année suivante"} onclick={() => shift(1)}>›</button>
+        {/if}
         <h2>{rangeTitle}</h2>
+        {#if view === "custom"}
+          <label class="nm"><input type="number" min="2" max="120" value={nMonths} onchange={e => setMonths(e.target.value)} aria-label="Nombre de mois"> mois</label>
+        {/if}
         <div class="seg mode" role="group" aria-label="Période">
           <button type="button" aria-pressed={!rel} onclick={() => setRel(false)} title="Années civiles, de janvier à décembre">Fixe</button>
-          <button type="button" aria-pressed={rel} onclick={() => setRel(true)} title="À partir du mois en cours, glisse mois par mois">Relatif</button>
+          <button type="button" aria-pressed={rel} onclick={() => setRel(true)} title={view === "end" ? "À partir du mois en cours" : "À partir du mois en cours, glisse mois par mois"}>Relatif</button>
         </div>
       {:else}
         <h2>Agenda</h2>
@@ -142,7 +174,8 @@
       <button type="button" aria-pressed={view === "month"} onclick={() => (view = "month")}>Mois</button>
       <button type="button" aria-pressed={view === "year"} onclick={() => (view = "year")}>Année</button>
       <button type="button" aria-pressed={view === "line"} onclick={() => (view = "line")} title="Les 12 mois de l’année étalés en frise">12 mois</button>
-      <button type="button" aria-pressed={view === "five"} onclick={() => (view = "five")} title="Les 5 années à venir étalées en frise">5 ans</button>
+      <button type="button" aria-pressed={view === "custom"} onclick={() => (view = "custom")} title="Frise sur le nombre de mois de ton choix">{nMonths} mois</button>
+      <button type="button" aria-pressed={view === "end"} onclick={() => (view = "end")} title="Frise jusqu’à la fin estimée de ton parcours (dernier projet, expérience pro ou phase)">Jusqu’à la fin</button>
       <button type="button" aria-pressed={view === "agenda"} onclick={() => (view = "agenda")}>Agenda</button>
     </div>
     <button type="button" class="btn small" onclick={exportIcs} title="Fichier .ics à importer dans Google Agenda, Apple Calendrier ou Outlook">Exporter .ics</button>
@@ -181,7 +214,7 @@
         {/each}
       </div>
     {:else if isLine}
-      <div class="line" class:five={view === "five"} bind:clientWidth={lineW}>
+      <div class="line" bind:clientWidth={lineW}>
         <div class="row axis"><span class="lab"></span>
           <div class="track">
             {#each line.ticks as k}<span class="tick" class:yr={k.year} style="left:{k.x}%">{k.label}</span>{/each}
@@ -337,6 +370,8 @@
   .nav h2 { font-size: 22px; margin-left: 6px; text-transform: capitalize }
   .nav .icon-btn { font-size: 20px; color: var(--muted) }
   .nav .mode { margin-left: 10px }
+  .nm { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); margin-left: 8px }
+  .nm input { width: 56px; font-size: 13px; padding: 2px 6px }
   .nav .mode button { padding: 3px 10px; font-size: 12px }
   .filters { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center }
   .filters .note { margin-left: auto }

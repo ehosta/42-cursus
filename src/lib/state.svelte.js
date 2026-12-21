@@ -76,6 +76,8 @@ const blank = () => ({
   marks: {}, pro: {}, prog: {}, time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
   fav: [], themes: [], hideDone: true, favOnly: false, openOnly: false, hideObsolete: false, catFilter: "", sort: "score", q: "",
   view: "plan", graph: { scope: "all", focus: null, showDone: true, highlight: true, mode: "3d", isolated: true, v: 3 },
+  // calendar page: view, event types shown, fixe / relatif, custom number of months, period shown ({ y, m } or null)
+  cal: { view: "month", show: {}, rel: false, months: 24, cur: null },
   phases: [{ id: uid(), name: "Phase 1", weeks: null, items: [] }, { id: uid(), name: "Phase 2", weeks: null, items: [] }],
 });
 
@@ -103,6 +105,7 @@ function initial() {
       time: { ...DEFAULT_TIME, ...(saved.time || {}) },
       alumni: { ...ALUMNI_DEFAULT, ...(saved.alumni || {}) },
       // v3: 3D (free flight) becomes the default view once for everyone
+      cal: { ...base.cal, ...(saved.cal || {}) },
       graph: saved.graph?.v === 3 ? { ...base.graph, ...saved.graph } : { ...base.graph, ...(saved.graph || {}), mode: "3d", v: 3 },
       marks: saved.marks || {}, pro: saved.pro || {}, prog: saved.prog || {},
       phases: cleanPhases(saved.phases),
