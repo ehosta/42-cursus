@@ -50,7 +50,7 @@ function reachedAt(tl, lv) {
   return null;
 }
 
-export function alumni(tl, baseLevel) {
+export function alumni(tl, baseLevel, sched = null) {
   const A = { ...ALUMNI_DEFAULT, ...(S.alumni || {}) };
   if (!A.on || !tl.length) return null;
   const ref = parse(A.ref) || parse(ALUMNI_DEFAULT.ref);
@@ -73,9 +73,11 @@ export function alumni(tl, baseLevel) {
     }
   }
 
-  // 8-month XP rule: validations spread evenly inside each phase
+  // 8-month XP rule: each project counts as validated at its estimated end (see schedule() in rules.js);
+  // without a schedule, validations are spread evenly inside each phase
   const events = [];
-  for (const t of tl) {
+  if (sched) for (const e of sched) { if (P[e.slug].xp > 0 || P[e.slug].pro) events.push({ s: e.slug, d: e.end }); }
+  else for (const t of tl) {
     const items = S.phases[t.i].items.filter(s => P[s].xp > 0 || P[s].pro);
     items.forEach((s, j) => events.push({ s, d: new Date(+t.from + ((j + 1) / items.length) * (t.to - t.from)) }));
   }

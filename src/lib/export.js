@@ -61,7 +61,7 @@ export async function download(name, text, mime) {
   }
   if (window.claude) return false;
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([mime === "application/json" ? text : "﻿" + text], { type: mime }));
+  a.href = URL.createObjectURL(new Blob([/^text\/(csv|plain)/.test(mime) ? "﻿" + text : text], { type: mime }));
   a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   return true;

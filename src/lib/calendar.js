@@ -1,0 +1,97 @@
+// Calendar of the planned parcours: events built from the schedule (projects, turn-ins, work experiences), the phases
+// and the alumnization deadlines; month-grid layout and .ics export (Google Agenda, Apple Calendar, Outlook…).
+import { P, nameOf } from "./catalog.js";
+import { S } from "./state.svelte.js";
+import { CONTRACTS, rhythmTxt } from "./rules.js";
+import { dayTxt } from "./alumni.js";
+
+const DAY = 864e5;
+export const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()); // local midnight
+export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+export const sameDay = (a, b) => +day(a) === +day(b);
+// last day covered by a [start, end) span, at least its first day
+const lastDay = (a, b) => { const e = day(new Date(+b - 1)); return e < day(a) ? day(a) : e; };
+
+// kind: project (span) | pro (span) | submit | phase | level | gap | limit (one day)
+export const KINDS = { project: "Projets", submit: "Rendus", pro: "Expériences pro", phase: "Phases", alumni: "Alumnisation" };
+export const groupOf = k => (k === "level" || k === "gap" || k === "limit" ? "alumni" : k);
+
+export function events(sched, tl, al) {
+  const out = [];
+  for (const e of sched) {
+    const p = P[e.slug];
+    if (e.kind === "pro") {
+      out.push({ id: `pro-${e.slug}`, kind: "pro", slug: e.slug, phase: e.phase, start: day(e.start), end: lastDay(e.start, e.end),
+        title: p.name, detail: `${CONTRACTS[e.cfg.contract]} · ${rhythmTxt(e.cfg)} · ${e.cfg.months} mois` });
+      continue;
+    }
+    const evalTxt = `${e.evals} éval${e.evals > 1 ? "s" : ""}`;
+    out.push({ id: `prj-${e.slug}`, kind: "project", slug: e.slug, phase: e.phase, alt: e.alt, start: day(e.start), end: lastDay(e.start, e.end),
+      title: p.name, detail: e.stage === "evals" ? `plus que ${evalTxt}` : `rendu vers le ${dayTxt(e.submit)}, puis ${evalTxt}` });
+    out.push({ id: `sub-${e.slug}`, kind: "submit", slug: e.slug, phase: e.phase, start: day(e.submit), end: day(e.submit),
+      title: `Rendu · ${p.name}`, short: p.name, detail: `${evalTxt} à passer, validation estimée le ${dayTxt(e.end)}` });
+  }
+  for (const t of tl) {
+    const ph = S.phases[t.i];
+    out.push({ id: `ph-${t.i}`, kind: "phase", phase: t.i, start: day(t.from), end: day(t.from),
+      title: `Début · ${ph.name}`, short: ph.name, detail: `${t.weeks} sem., niv. ${t.lvStart.toFixed(2)} → ${t.lvEnd.toFixed(2)}` });
+  }
+  if (al) {
+    for (const d of al.deadlines) out.push({ id: `lv-${d.target}`, kind: "level", start: day(d.date), end: day(d.date), bad: !d.ok,
+      title: `Niveau ${d.target} requis`, short: `Niv. ${d.target}`, detail: `alumnisation · projeté ${d.lv.toFixed(2)}${d.ok ? "" : " : en retard"}` });
+    for (const g of al.gaps) out.push({ id: `gap-${+g.limit}`, kind: "gap", slug: g.s, start: day(g.limit), end: day(g.limit), bad: true,
+      title: "Règle des 8 mois", short: "8 mois", detail: `aucun projet validé depuis le ${dayTxt(g.from)} (prochain : ${nameOf(g.s)})` });
+    if (al.end) out.push({ id: "limit", kind: "limit", start: day(al.end), end: day(al.end), bad: al.overEnd,
+      title: "Limite des 4,5 ans", detail: al.overEnd ? "le parcours la dépasse" : "fin de l’Advanced Core" });
+  }
+  // phases first (top lane), then by date, longest first
+  return out.sort((a, b) => (b.kind === "phase") - (a.kind === "phase") || a.start - b.start || (b.end - b.start) - (a.end - a.start));
+}
+
+// Month grid starting on Monday: weeks of 7 days, each with its events laid out in lanes (like Google Agenda).
+export function monthGrid(year, month, evs) {
+  const first = new Date(year, month, 1);
+  const start = addDays(first, -((first.getDay() + 6) % 7));
+  const weeks = [];
+  for (let w = start; w.getMonth() === month || w <= first; w = addDays(w, 7)) {
+    const end = addDays(w, 6);
+    const lanes = [];
+    const placed = [];
+    for (const e of evs) {
+      if (e.end < w || e.start > end) continue;
+      const a = Math.max(0, Math.round((e.start - w) / DAY)), b = Math.min(6, Math.round((e.end - w) / DAY));
+      let lane = lanes.findIndex(l => l.every(([x, y]) => b < x || a > y));
+      if (lane < 0) { lane = lanes.length; lanes.push([]); }
+      lanes[lane].push([a, b]);
+      placed.push({ e, a, b, lane, contL: e.start < w, contR: e.end > end });
+    }
+    weeks.push({ start: w, days: Array.from({ length: 7 }, (_, k) => addDays(w, k)), placed, lanes: lanes.length });
+  }
+  return weeks;
+}
+
+// ---------- .ics export
+const ymd = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+const esc = s => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+// lines longer than 75 octets are folded (RFC 5545)
+function fold(line) {
+  const out = [];
+  let cur = "", n = 0;
+  for (const ch of line) {
+    const len = new TextEncoder().encode(ch).length;
+    if (n + len > 74) { out.push(cur); cur = " "; n = 1; }
+    cur += ch; n += len;
+  }
+  return [...out, cur].join("\r\n");
+}
+export function toIcs(evs, name) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Atelier parcours RNCP//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${esc(name)}`];
+  for (const e of evs) {
+    lines.push("BEGIN:VEVENT", `UID:${e.id}@atelier-parcours`, `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${ymd(e.start)}`, `DTEND;VALUE=DATE:${ymd(addDays(e.end, 1))}`,
+      `SUMMARY:${esc(e.title)}`, `DESCRIPTION:${esc(e.detail || "")}`, "TRANSP:TRANSPARENT", "END:VEVENT");
+  }
+  lines.push("END:VCALENDAR");
+  return lines.map(fold).join("\r\n") + "\r\n";
+}

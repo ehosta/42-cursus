@@ -20,6 +20,7 @@
   <nav class="seg" aria-label="Pages">
     <button type="button" aria-pressed={route.page === "plan"} onclick={() => go("plan")}>Parcours</button>
     <button type="button" aria-pressed={route.page === "graph"} onclick={() => go("graph")}>Graphe</button>
+    <button type="button" aria-pressed={route.page === "calendar"} onclick={() => go("calendar")}>Calendrier</button>
   </nav>
 
   <div class="end">

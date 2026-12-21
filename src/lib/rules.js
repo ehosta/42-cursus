@@ -124,6 +124,33 @@ export function timeline() {
   });
 }
 
+// Estimated dates of every planned item, for the calendar and the alumnization rules. Inside a phase, projects follow
+// each other in their order, each taking a share of the phase proportional to its remaining hours; the last part of a
+// project (its evaluation hours) starts at `submit`, the turn-in date. A work experience spans its contract.
+const DAY = 864e5;
+export function schedule(tl) {
+  const out = [];
+  tl.forEach(t => {
+    const items = S.phases[t.i].items;
+    const span = +t.to - +t.from;
+    const projects = items.filter(s => !P[s].pro);
+    const total = projects.reduce((a, s) => a + loadOf(s), 0);
+    let cur = +t.from, k = 0;
+    for (const s of projects) {
+      const load = loadOf(s);
+      const dur = total ? (load / total) * span : 0;
+      const submit = load ? cur + (projHours(s) / load) * dur : cur;
+      out.push({ slug: s, phase: t.i, kind: "project", start: new Date(cur), submit: new Date(submit), end: new Date(cur + dur), stage: stageOf(s), evals: evalsLeft(s), alt: k++ % 2 === 1 });
+      cur += dur;
+    }
+    for (const s of items.filter(s => P[s].pro)) {
+      const c = proCfg(s);
+      out.push({ slug: s, phase: t.i, kind: "pro", start: new Date(t.from), end: new Date(+t.from + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY), cfg: c });
+    }
+  });
+  return out;
+}
+
 // Prerequisite / level / scheduling issues for one planned item. kind: bad | warn
 export function issuesFor(slug, idx, where, lvStart, phaseInfo) {
   const p = P[slug], out = [];

@@ -43,9 +43,10 @@ src/
   lib/state.svelte.js  état ($state), sauvegarde locale et migrations, bibliothèque de parcours, import/export
   lib/rules.js         calculs : XP, chronologie et charge, points de correction, prérequis, titres RNCP
   lib/alumni.js        échéances d’alumnisation (règles du 1er janvier 2027)
+  lib/calendar.js      événements du calendrier, grille du mois, export .ics
   lib/model.svelte.js  valeurs dérivées partagées + toasts
   lib/graph.js         projets et liens du graphe de dépendances (tronc commun exclu)
-  lib/router.svelte.js pages : #parcours et #graphe
+  lib/router.svelte.js pages : #parcours, #graphe et #calendrier
   lib/export.js        exports .txt / .csv et téléchargement
   components/          interface
   components/graph/    page graphe : vue 2D (d3-zoom) et 3D (3d-force-graph)
@@ -63,6 +64,7 @@ scripts/               synchronisation avec l’API 42
 - **Alumnisation** : décompte au 1er janvier 2027 (ou date de Transcender), 3 mois de pause, puis un niveau tous les 6 mois jusqu’au 17 à échéances fixes ; +3 jours par éval bonus (5 par niveau, 30 au total) ; un projet validé au moins tous les 8 mois (validations supposées réparties dans chaque phase) ; une échéance qui tombe pendant un contrat est reportée à au moins 60 jours après sa fin ; limite des 4,5 ans optionnelle.
 - **Avancement** (`S.prog[slug]`, sauvegardé avec le parcours) : `st` = `todo` | `wip` (`pct` fait, 50 par défaut) | `evals` (`left` évals restantes) et `coef` de difficulté. Heures de projet = estimation intra × `coef` × part restante (0 en `evals`) ; heures et points d’évals = évals restantes.
 - **Points actuels** (`S.time.pts`, vide = portefeuille plein) : utilisés pour la première phase seulement ; les suivantes partent du plafond. Points à gagner dans une phase = évals à passer − points au départ.
+- **Calendrier** (`schedule()` dans `lib/rules.js`, `lib/calendar.js`) : dans une phase, les projets s’enchaînent dans leur ordre, chacun sur une part de la phase proportionnelle à ses heures restantes (projet + évals) ; le rendu estimé tombe au début de la part « évals ». Une expérience pro couvre son contrat depuis le début de sa phase. La règle des 8 mois (alumnisation) utilise ces dates de validation. Export `.ics` en événements « journée entière ».
 - **Work Experience II** : il suffit d’avoir placé la Work Experience I dans une phase précédente.
 
 ## Publication (GitHub Pages)

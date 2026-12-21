@@ -2,14 +2,15 @@
 import { TITLES } from "./catalog.js";
 import { S, phaseIndex, baseLevel } from "./state.svelte.js";
 import { alumni } from "./alumni.js";
-import { timeline, evaluate, proStatus } from "./rules.js";
+import { timeline, evaluate, proStatus, schedule } from "./rules.js";
 
 class Model {
   where = $derived.by(phaseIndex);
   tl = $derived.by(timeline);
+  sched = $derived.by(() => schedule(this.tl));
   evals = $derived.by(() => Object.fromEntries(TITLES.map(t => [t.id, evaluate(t.id)])));
   pro = $derived.by(proStatus);
-  alumni = $derived.by(() => alumni(this.tl, baseLevel()));
+  alumni = $derived.by(() => alumni(this.tl, baseLevel(), this.sched));
   // "title:cat:slug" keys of the categories a project is actually counted in
   used = $derived.by(() => {
     const u = new Set();

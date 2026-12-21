@@ -6,6 +6,7 @@
   import Catalog from "./components/Catalog.svelte";
   import PlanView from "./components/PlanView.svelte";
   import GraphPage from "./components/graph/GraphPage.svelte";
+  import CalendarPage from "./components/CalendarPage.svelte";
   import { route } from "./lib/router.svelte.js";
   import Summary from "./components/Summary.svelte";
   import Modal from "./components/Modal.svelte";
@@ -21,6 +22,8 @@
 
 {#if route.page === "graph"}
   <GraphPage />
+{:else if route.page === "calendar"}
+  <CalendarPage />
 {:else}
 <main class="app">
   <Catalog />
