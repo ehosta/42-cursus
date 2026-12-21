@@ -9,7 +9,7 @@
 
   let { slug, i, lvStart } = $props();
   const p = $derived(P[slug]);
-  const issues = $derived(issuesFor(slug, i, M.where, lvStart, M.tl[i]));
+  const issues = $derived(issuesFor(slug, i, M.where, lvStart, M.tl[i], M.sched));
   const level = $derived(issues.some(x => x.kind === "bad") ? "bad" : issues.length ? "warn" : "");
   const cfg = $derived(p.pro ? proCfg(slug) : null);
   const custom = $derived(S.marks[slug] !== undefined); // emptying the field goes back to the default mark

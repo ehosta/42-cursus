@@ -5,6 +5,7 @@
   import { M } from "../lib/model.svelte.js";
   import { isoDay, STAGES } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
+  import { placeByDate } from "../lib/move.js";
 
   let { slug, stage = false, compact = false } = $props();
   const se = $derived(M.sched.find(x => x.slug === slug));
@@ -12,7 +13,12 @@
   const lastIncl = d => day(new Date(+d - 1));
   const today = day(new Date());
 
-  const setStart = v => patchProg(slug, { from: !v || v === isoDay(se.estStart) ? null : v });
+  // a new start date also moves the project to the phase covering it, in date order (the calendar leads)
+  const setStart = v => {
+    if (!v || v === isoDay(se.estStart)) { patchProg(slug, { from: null }); return; }
+    patchProg(slug, { from: v });
+    placeByDate(slug, v);
+  };
   const setEnd = v => patchProg(slug, { until: !v || v === isoDay(lastIncl(se.estEnd)) ? null : v });
   // marking a project finished records the day (today unless changed)
   const setStage = v => patchProg(slug, { st: v === "todo" ? null : v, ...(v === "done" && !S.prog[slug]?.doneAt ? { doneAt: isoDay(today) } : {}) });

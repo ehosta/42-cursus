@@ -9,6 +9,10 @@
   // turn-ins, work experiences, phases and alumnization deadlines. Exportable as .ics.
   import { S } from "../lib/state.svelte.js";
   import DatesEditor from "./DatesEditor.svelte";
+  import PhaseDates from "./PhaseDates.svelte";
+  import { isoDay } from "../lib/rules.js";
+  import { patchProg } from "../lib/state.svelte.js";
+  import { fromIso, shiftIso, placeByDate, moveItemDates, setItemEnd, movePhaseDates, phaseOrig, setPhaseDays, layoutNow, startsNow } from "../lib/move.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
   import { events, monthGrid, yearDays, KINDS, groupOf, sameDay, day, addDays, toIcs } from "../lib/calendar.js";
   import { dayTxt } from "../lib/alumni.js";
@@ -28,6 +32,64 @@
   const ev = $derived(sel ? all.find(e => e.id === sel.id) ?? sel : null);
   // its schedule entry (project or work experience), whose dates can be set by hand
   const se = $derived(ev?.slug && ["project", "submit", "pro"].includes(ev.kind) ? M.sched.find(x => x.slug === ev.slug) : null);
+
+  // ---------- drag and drop: move a project / work experience / phase, or drag its right edge to change its end.
+  // Changes apply live while dragging; on drop, a moved item goes to the phase covering its new start date.
+  const DRAGGABLE = ["project", "submit", "pro", "phase"];
+  let drag = null, dragging = $state(false), justDragged = false;
+  const daysDiff = (a, b) => Math.round((day(b) - day(a)) / 864e5);
+  function dateAt(x, y) {
+    if (drag.track) {
+      const r = drag.track.getBoundingClientRect();
+      return day(new Date(+tFrom + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (tTo - tFrom)));
+    }
+    const cell = document.elementsFromPoint(x, y).find(n => n.dataset?.day);
+    return cell ? fromIso(cell.dataset.day) : null;
+  }
+  function startDrag(pe, e, mode) {
+    if (pe.button !== 0 || !DRAGGABLE.includes(e.kind)) return;
+    const track = pe.currentTarget.closest(".track");
+    drag = { e, mode, x0: pe.clientX, y0: pe.clientY, track, moved: false, delta: 0, layout: layoutNow(), starts: startsNow() };
+    drag.d0 = dateAt(pe.clientX, pe.clientY);
+    if (!drag.d0) { drag = null; return; }
+    if (e.kind === "phase") drag.orig = phaseOrig(e.phase);
+    else {
+      const it = M.sched.find(x => x.slug === e.slug);
+      drag.slug = e.slug;
+      drag.orig = { prog: { ...(S.prog[e.slug] || {}) }, startIso: isoDay(it.start), endIso: isoDay(day(new Date(+it.end - 1))) };
+    }
+    addEventListener("pointermove", onMove);
+    addEventListener("pointerup", onUp, { once: true });
+  }
+  function onMove(pe) {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(pe.clientX - drag.x0, pe.clientY - drag.y0) < 5) return;
+    drag.moved = true; dragging = true;
+    const d = dateAt(pe.clientX, pe.clientY);
+    if (!d) return;
+    const delta = daysDiff(drag.d0, d);
+    if (delta === drag.delta) return;
+    drag.delta = delta;
+    const { e, mode, orig } = drag;
+    if (e.kind === "phase") {
+      if (mode === "end") setPhaseDays(e.phase, orig.days + delta);
+      else movePhaseDates(e.phase, orig, delta);
+    } else if (e.kind === "pro") patchProg(e.slug, { from: shiftIso(orig.startIso, delta) });
+    else if (mode === "end") {
+      const end = shiftIso(orig.endIso, delta);
+      setItemEnd(e.slug, end < orig.startIso ? orig.startIso : end);
+    } else moveItemDates(e.slug, orig, delta);
+  }
+  function onUp() {
+    removeEventListener("pointermove", onMove);
+    if (drag?.moved) {
+      justDragged = true;
+      setTimeout(() => (justDragged = false), 0);
+      if (drag.slug && drag.mode === "move" && drag.delta) placeByDate(drag.slug, shiftIso(drag.orig.startIso, drag.delta), drag.layout, drag.starts);
+    }
+    drag = null; dragging = false;
+  }
+  const choose = e => { if (!justDragged) pick(e); };
 
   const all = $derived(events(M.sched, M.tl, M.alumni));
   const evs = $derived(all.filter(e => show[groupOf(e.kind)]));
@@ -137,7 +199,7 @@
   }
 </script>
 
-<main class="cal-page">
+<main class="cal-page" class:dragging>
   <div class="toolbar">
     <div class="nav">
       <button type="button" class="btn small" onclick={goToday}>Aujourd’hui</button>
@@ -190,7 +252,7 @@
         {#each weeks as w}
           <div class="week" style="--lanes:{w.lanes}">
             {#each w.days as d, k}
-              <div class="cell" class:out={d.getMonth() !== cur.m} class:today={sameDay(d, today)} style="grid-column:{k + 1}">
+              <div class="cell" data-day={isoDay(d)} class:out={d.getMonth() !== cur.m} class:today={sameDay(d, today)} style="grid-column:{k + 1}">
                 <span class="num">{d.getDate() === 1 ? d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : d.getDate()}</span>
               </div>
             {/each}
@@ -198,7 +260,11 @@
               <button type="button" class="ev k-{x.e.kind}" class:late={x.e.late} class:done={x.e.done} class:span={x.e.kind === "project" || x.e.kind === "pro"} class:alt={x.e.alt} class:cl={x.contL} class:cr={x.contR}
                 class:sel={sel?.id === x.e.id} class:past={x.e.end < today}
                 style="grid-column:{x.a + 1} / {x.b + 2}; grid-row:{x.lane + 2}; --c:{colorOf(x.e)}"
-                title="{x.e.title} · {span(x.e)}{x.e.detail ? ` · ${x.e.detail}` : ''}" onclick={() => (sel = x.e)}>
+                class:drag={DRAGGABLE.includes(x.e.kind)}
+                title="{x.e.title} · {span(x.e)}{x.e.detail ? ` · ${x.e.detail}` : ''}{DRAGGABLE.includes(x.e.kind) ? ' · glisser pour déplacer' : ''}"
+                onpointerdown={pe => startDrag(pe, x.e, "move")} onclick={() => choose(x.e)}>
+                {#if x.e.kind === "project" && !x.contR}<span class="grip-end" role="presentation" title="Tirer pour changer la fin"
+                  onpointerdown={pe => { pe.stopPropagation(); startDrag(pe, x.e, "end"); }}></span>{/if}
                 {#if x.e.kind === "submit"}↗ {:else if x.e.kind === "level"}{x.e.bad ? "⚠" : "◆"} {:else if x.e.kind === "gap" || x.e.kind === "limit"}⚠ {:else if x.e.kind === "phase"}▸ {:else if x.e.done}✓ {/if}{x.e.short || x.e.title}
               </button>
             {/each}
@@ -217,7 +283,9 @@
             <div class="track">
               {#each line.phases as { t, e }}
                 <button type="button" class="bar ph" class:sel={sel?.id === e?.id} style="left:{pct(t.from)}%; width:{Math.max(0.15, pct(t.to) - pct(t.from))}%; --c:{PALETTE[t.i % PALETTE.length]}"
-                  title="{S.phases[t.i].name} · {dayTxt(t.from)} → {dayTxt(t.to)}" onclick={() => e && pick(e)}>{S.phases[t.i].name}</button>
+                  title="{S.phases[t.i].name} · {dayTxt(t.from)} → {dayTxt(t.to)} · glisser pour déplacer, tirer le bord droit pour la durée"
+                  onpointerdown={pe => e && startDrag(pe, e, "move")} onclick={() => e && choose(e)}>{S.phases[t.i].name}<span class="grip-end" role="presentation"
+                  onpointerdown={pe => { pe.stopPropagation(); e && startDrag(pe, e, "end"); }}></span></button>
               {/each}
             </div>
           </div>
@@ -227,7 +295,9 @@
             <div class="track">
               {#each lane as e (e.id)}
                 <button type="button" class="bar prj" class:alt={e.alt} class:late={e.late} class:done={e.done} class:sel={sel?.id === e.id} class:past={e.end < today} style="left:{pct(e.start)}%; width:{wpct(e)}%; --c:{colorOf(e)}"
-                  title="{e.title} · {span(e)} · {e.detail}" onclick={() => pick(e)}><span>{e.done ? "✓ " : ""}{e.title}</span></button>
+                  title="{e.title} · {span(e)} · {e.detail} · glisser pour déplacer, tirer le bord droit pour la fin"
+                  onpointerdown={pe => startDrag(pe, e, "move")} onclick={() => choose(e)}><span>{e.done ? "✓ " : ""}{e.title}</span><i class="grip-end" role="presentation"
+                  onpointerdown={pe => { pe.stopPropagation(); startDrag(pe, e, "end"); }}></i></button>
               {/each}
               {#each line.submits.filter(s => line.laneOf[s.slug] === li) as s (s.id)}
                 <button type="button" class="pin sub" style="left:{pct(s.start)}%; --c:{colorOf(s)}" title="{s.title} · {dayTxt(s.start)}" aria-label={s.title} onclick={() => pick(s)}></button>
@@ -240,7 +310,7 @@
             <div class="track">
               {#each lane as e (e.id)}
                 <button type="button" class="bar pro" class:sel={sel?.id === e.id} style="left:{pct(e.start)}%; width:{wpct(e)}%; --c:var(--pro)"
-                  title="{e.title} · {span(e)} · {e.detail}" onclick={() => pick(e)}>{e.title}</button>
+                  title="{e.title} · {span(e)} · {e.detail} · glisser pour déplacer" onpointerdown={pe => startDrag(pe, e, "move")} onclick={() => choose(e)}>{e.title}</button>
               {/each}
             </div>
           </div>
@@ -318,7 +388,7 @@
           <h3>{ev.title}</h3>
           <p class="mono when">{span(ev)}</p>
           {#if ev.detail}<p>{ev.detail}</p>{/if}
-          {#if se}<DatesEditor slug={se.slug} stage />{/if}
+          {#if se}<DatesEditor slug={se.slug} stage />{:else if ev.kind === "phase"}<PhaseDates i={ev.phase} />{/if}
           <div class="acts">
             {#if ev.slug}<button type="button" class="btn small" onclick={() => (ui.info = ev.slug)}>Fiche du projet</button>{/if}
             <button type="button" class="btn small ghost" onclick={() => (sel = null)}>Fermer</button>
@@ -416,6 +486,13 @@
   .now { position: absolute; top: 8px; bottom: 8px; left: calc(14px + var(--lab) + (100% - 28px - var(--lab)) * var(--x) / 100); width: 2px; background: var(--accent); pointer-events: none; z-index: 4 }
   .now span { position: absolute; bottom: -4px; left: 4px; font-size: 10px; color: var(--accent); white-space: nowrap }
   .pad { padding: 12px 0 }
+
+  /* drag and drop */
+  .ev.drag, .bar { cursor: grab; touch-action: none }
+  .dragging, .dragging * { cursor: grabbing !important; user-select: none }
+  .grip-end { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; border-radius: 0 5px 5px 0 }
+  .grip-end:hover { background: color-mix(in srgb, var(--c) 60%, transparent) }
+  .ev.span { position: relative }
 
   /* year */
   .year { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px }

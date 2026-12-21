@@ -79,17 +79,22 @@ export function timeline() {
     const need = capacity > 0 ? load / capacity : load > 0 ? Infinity : 0;
     // a work phase lasts as long as the contract; otherwise as long as the work needs
     const auto = Math.ceil(work ? work.weeks : need);
-    const weeks = ph.weeks || auto;
+    // length: set as dates (ph.days, from the calendar or the phase editor), as weeks (ph.weeks), or automatic
+    const weeks = ph.days ? ph.days / 7 : ph.weeks || auto;
     const charge = load === 0 ? 0 : weeks * capacity > 0 ? load / (weeks * capacity) : Infinity;
     const lvStart = lvOf(xp);
     const gain = ph.items.reduce((a, s) => a + gainOf(s), 0);
     xp += gain;
     // The phase is planned for `weeks`; its projects and contracts are placed inside (dates set by hand, delays and
     // finished projects included) and it ends when the last of them ends: the next phase starts from there.
-    const from = new Date(cursor);
-    const plannedTo = cursor + Math.round(weeks * 7) * DAY;
-    const sched = placePhase(i, cursor, plannedTo);
-    const to = new Date(sched.length ? Math.max(cursor, ...sched.map(e => +e.end)) : plannedTo);
+    // A start date set by hand (ph.from) may leave a gap after the previous phase, but never overlaps it.
+    const fixed = fromIso(ph.from);
+    const start0 = fixed ? Math.max(cursor, +fixed) : cursor;
+    const from = new Date(start0);
+    const plannedTo = start0 + (ph.days ? ph.days * DAY : Math.round(weeks * 7) * DAY);
+    const sched = placePhase(i, start0, plannedTo);
+    const to = new Date(sched.length ? Math.max(start0, ...sched.map(e => +e.end)) : plannedTo);
+    const estFrom = new Date(cursor), clamped = !!fixed && +fixed < cursor;
     cursor = +to;
     const groups = projects.filter(s => isGroup(P[s]));
     const points = projects.reduce((a, s) => a + evalsLeft(s), 0);
@@ -127,7 +132,7 @@ export function timeline() {
     if (charge > 1.05 && Number.isFinite(charge)) advice.push(`Surcharge : il faudrait ~${Math.ceil(need)} semaines pour tout finir. Allonge la phase ou retire un projet.`);
     if (!Number.isFinite(charge)) advice.push(`Aucune heure dispo dans cette phase : déplace les projets.`);
 
-    return { i, work, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from, to, plannedTo: new Date(plannedTo), sched, groups, points, have, toEarn, advice };
+    return { i, work, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from, to, plannedTo: new Date(plannedTo), sched, estFrom, setFrom: !!fixed, clamped, setLen: !!(ph.days || ph.weeks), groups, points, have, toEarn, advice };
   });
 }
 
@@ -180,7 +185,7 @@ function placePhase(i, from, to) {
       out.push({ slug: s, phase: t.i, kind: "project", start: new Date(start), submit: new Date(submit), end: new Date(end), stage: st, evals: evalsLeft(s), alt: k++ % 2 === 1,
         estStart: new Date(estStart), estEnd: new Date(estEnd), estSubmit: new Date(estSubmit), setStart: !!fromIso(pr.from), setEnd: !!until && st !== "done",
         done: st === "done", late: st !== "done" && days > 0 ? days : 0, early: st !== "done" && days < 0 ? -days : 0, auto });
-      cur = end;
+      cur = Math.max(cur, end); // the next project starts when this one ends (never before the previous ones)
     }
     for (const s of items.filter(s => P[s].pro)) {
       const c = proCfg(s);
@@ -193,8 +198,20 @@ function placePhase(i, from, to) {
 }
 
 // Prerequisite / level / scheduling issues for one planned item. kind: bad | warn
-export function issuesFor(slug, idx, where, lvStart, phaseInfo) {
+export function issuesFor(slug, idx, where, lvStart, phaseInfo, sched = null) {
   const p = P[slug], out = [];
+  // dates: a project can't really start before its prerequisites are validated
+  if (sched) {
+    const me = sched.find(e => e.slug === slug);
+    const endOf = r => sched.find(e => e.slug === r)?.end;
+    const late = me && !me.done ? [...p.all, ...(p.any || []).filter(g => g.of.filter(done).length < g.min).flatMap(g => g.of)]
+      .filter(r => !done(r) && endOf(r) && +endOf(r) > +me.start + 864e5) : [];
+    const anyOk = g => g.of.filter(done).length + g.of.filter(r => endOf(r) && +endOf(r) <= +me.start + 864e5).length >= g.min;
+    for (const r of late) {
+      if (!p.all.includes(r) && (p.any || []).some(g => g.of.includes(r) && anyOk(g))) continue;
+      out.push({ kind: "warn", text: `Commence le ${dateFr(me.start)} alors que ${nameOf(r)} se termine le ${dateFr(new Date(+endOf(r) - 1))} : décale-le après.` });
+    }
+  }
   const ok = s => done(s) || (where[s] !== undefined && where[s] < idx);
   for (const s of p.all.filter(s => !ok(s))) {
     if (where[s] === idx) out.push({ kind: "warn", text: `${nameOf(s)} est dans la même phase : il doit être validé avant.` });

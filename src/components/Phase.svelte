@@ -8,10 +8,12 @@
   import { alumniAdvice } from "../lib/alumni.js";
   import { nameOf } from "../lib/catalog.js";
   import PlanItem from "./PlanItem.svelte";
+  import PhaseDates from "./PhaseDates.svelte";
 
   let { ph, i } = $props();
   const info = $derived(M.tl[i]);
   let over = $state(null);
+  let editDates = $state(false);
 
   let phaseOver = $state(false);
   function dragOver(e) {
@@ -55,10 +57,12 @@
     <input class="name" value={ph.name} aria-label="Nom de la phase"
       onchange={e => { ph.name = e.target.value.trim(); renamePhases(); }}>
     {#if info?.work}<span class="pill pro" title="~{Math.round(info.capacity)} h/sem pour l’école">{rhythmTxt(info.work)}</span>{/if}
-    <span class="dates mono" title="Dates réelles d’après les projets (dates choisies, retards, projets terminés)">{monthTxt(info.from)} → {monthTxt(info.to)}{#if shift > 0}&nbsp;<b class="late">+{shift} sem.</b>{:else if shift < 0}&nbsp;<b class="early">{shift} sem.</b>{/if}</span>
+    <button type="button" class="dates mono" class:set={info.setFrom || info.setLen} aria-expanded={editDates}
+      title="Dates réelles de la phase (dates choisies, retards, projets terminés) · cliquer pour changer le début ou la fin"
+      onclick={() => (editDates = !editDates)}>{monthTxt(info.from)} → {monthTxt(info.to)}{#if shift > 0}&nbsp;<b class="late">+{shift} sem.</b>{:else if shift < 0}&nbsp;<b class="early">{shift} sem.</b>{/if} <span aria-hidden="true">{editDates ? "▴" : "✎"}</span></button>
     <label class="weeks" title="Durée de la phase. Vide = calculée automatiquement.">
-      <input type="number" min="1" max="200" placeholder={info.auto} value={ph.weeks ?? ""}
-        onchange={e => (ph.weeks = Number(e.target.value) > 0 ? Number(e.target.value) : null)}> sem.
+      <input type="number" min="1" max="200" placeholder={info.auto} value={ph.weeks ?? (ph.days ? Math.round(ph.days / 7) : "")}
+        onchange={e => { ph.weeks = Number(e.target.value) > 0 ? Number(e.target.value) : null; delete ph.days; }}> sem.
     </label>
     <span class="order">
       <button type="button" class="icon-btn" disabled={i === 0} aria-label="Monter la phase" title="Monter la phase" onclick={() => movePhase(i, i - 1)}>↑</button>
@@ -66,6 +70,7 @@
     </span>
     <button type="button" class="icon-btn del" aria-label="Supprimer la phase" title="Supprimer la phase" onclick={() => { S.phases.splice(i, 1); renamePhases(); }}>✕</button>
   </header>
+  {#if editDates}<PhaseDates {i} compact />{/if}
 
   <div class="stats mono">
     <span><b>+{fmt(info.gain)}</b> XP</span>
@@ -114,6 +119,10 @@
   .name { font: 650 16px var(--f-display); border: 1px solid transparent; background: transparent; padding: 2px 6px; margin-left: -6px; border-radius: 8px; width: 16ch; min-width: 0 }
   .name:hover, .name:focus { border-color: var(--line); background: var(--surface) }
   .dates { font-size: 12px; color: var(--muted); margin-left: auto }
+  button.dates { border: 0; background: none; padding: 2px 6px; border-radius: 6px; color: inherit; font-size: inherit }
+  button.dates:hover { background: var(--sunk) }
+  button.dates.set { color: var(--accent) }
+  button.dates span { opacity: .6; margin-left: 2px }
   .dates .late { color: var(--bad); font-weight: 600 }
   .dates .early { color: var(--good); font-weight: 600 }
   .weeks { font-size: 12px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center }
