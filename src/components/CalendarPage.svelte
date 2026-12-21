@@ -10,7 +10,7 @@
   import { S } from "../lib/state.svelte.js";
   import DatesEditor from "./DatesEditor.svelte";
   import PhaseDates from "./PhaseDates.svelte";
-  import { isoDay } from "../lib/rules.js";
+  import { isoDay, jobsSched } from "../lib/rules.js";
   import { patchProg } from "../lib/state.svelte.js";
   import { fromIso, shiftIso, placeByDate, moveItemDates, setItemEnd, movePhaseDates, phaseOrig, setPhaseDays, layoutNow, startsNow } from "../lib/move.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
@@ -19,7 +19,7 @@
   import { download, slugify } from "../lib/export.js";
 
   const PALETTE = ["#5566cc", "#2f8f83", "#c0793a", "#a25ab5", "#3f87c5", "#b0566b", "#6f8f2f", "#8a6d3b"];
-  const colorOf = e => (e.kind === "pro" ? "var(--pro)" : e.bad ? "var(--bad)" : e.kind === "level" ? "var(--good)" : e.phase !== undefined ? PALETTE[e.phase % PALETTE.length] : "var(--muted)");
+  const colorOf = e => (e.kind === "pro" ? "var(--pro)" : e.kind === "job" ? "var(--job)" : e.bad ? "var(--bad)" : e.kind === "level" ? "var(--good)" : e.phase !== undefined ? PALETTE[e.phase % PALETTE.length] : "var(--muted)");
   const WD = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
   const today = day(new Date());
 
@@ -91,7 +91,7 @@
   }
   const choose = e => { if (!justDragged) pick(e); };
 
-  const all = $derived(events(M.sched, M.tl, M.alumni));
+  const all = $derived(events(M.sched, M.tl, M.alumni, jobsSched()));
   const evs = $derived(all.filter(e => show[groupOf(e.kind)]));
   const range = $derived(all.length ? [all[0].start, all.reduce((m, e) => (e.end > m ? e.end : m), all[0].end)] : [today, today]);
 
@@ -114,7 +114,8 @@
     rel = on;
     if (on) cur = { y: today.getFullYear(), m: today.getMonth() };
   }
-  const year = $derived(yearDays(cur.y, evs, rel ? cur.m : 0));
+  const gridEvs = $derived(evs.filter(e => e.kind !== "job")); // jobs run for years: only on the timelines and agenda
+  const year = $derived(yearDays(cur.y, gridEvs, rel ? cur.m : 0));
   let selDay = $state(session.selDay); // year view: day clicked, with its events
   const pick = x => { selDay = null; sel = x; };
   const openMonth = mo => { cur = { y: mo.y, m: mo.m }; view = "month"; };
@@ -164,12 +165,12 @@
         label: long ? (m === 0 ? String(d.getFullYear()) : first && m <= 9 ? monthYear(d) : "")
           : rel && (m === 0 || first) ? d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }) : d.toLocaleDateString("fr-FR", { month: "short" }) });
     }
-    return { projects, laneOf, phases, ticks, pros: pack(vis.filter(e => e.kind === "pro")),
+    return { projects, laneOf, phases, ticks, pros: pack(vis.filter(e => e.kind === "pro")), jobs: pack(vis.filter(e => e.kind === "job")),
       submits: vis.filter(e => e.kind === "submit"), alumni: vis.filter(e => e.kind === "level" || e.kind === "gap" || e.kind === "limit") };
   });
   const dayColor = x => { const p = x.spans.find(e => e.kind === "project") || x.spans[0]; return p ? colorOf(p) : null; };
   const goToday = () => { cur = { y: today.getFullYear(), m: today.getMonth() }; };
-  const weeks = $derived(monthGrid(cur.y, cur.m, evs));
+  const weeks = $derived(monthGrid(cur.y, cur.m, gridEvs));
   const title = $derived(new Date(cur.y, cur.m, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" }));
 
   // agenda: one line per milestone, grouped by month
@@ -177,6 +178,7 @@
     const items = [];
     for (const e of evs) {
       if (e.kind === "project") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, { e, d: e.end, txt: `${e.done ? "Terminé" : e.late ? `Validation estimée (${e.late} j de retard)` : "Validation estimée"} · ${e.title}`, end: true, r: 2 });
+      else if (e.kind === "job") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, ...(e.open ? [] : [{ e, d: e.end, txt: `Fin · ${e.title}`, end: true, r: 2 }]));
       else if (e.kind === "pro") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, { e, d: e.end, txt: `Fin · ${e.title}`, end: true, r: 2 });
       else items.push({ e, d: e.start, txt: e.title, r: e.kind === "phase" ? 0 : 1 });
     }
@@ -191,7 +193,7 @@
     return groups;
   });
 
-  const span = e => (sameDay(e.start, e.end) ? dayTxt(e.start) : `${dayTxt(e.start)} → ${dayTxt(e.end)}`);
+  const span = e => (e.open ? `depuis le ${dayTxt(e.start)}, sans fin` : sameDay(e.start, e.end) ? dayTxt(e.start) : `${dayTxt(e.start)} → ${dayTxt(e.end)}`);
   async function exportIcs() {
     const name = `${S.name} · 42 Cursus`;
     if (await download(`${slugify(S.name)}.ics`, toIcs(all, name), "text/calendar")) toast(`${all.length} événements exportés`);
@@ -305,6 +307,16 @@
             </div>
           </div>
         {/each}
+        {#each line.jobs as lane, li}
+          <div class="row"><span class="lab">{li ? "" : "Emplois hors RNCP"}</span>
+            <div class="track">
+              {#each lane as e (e.id)}
+                <button type="button" class="bar job" class:open={e.open} class:sel={sel?.id === e.id} style="left:{pct(e.start)}%; width:{wpct(e)}%; --c:var(--job)"
+                  title="{e.title} · {e.detail} · se règle dans Réglages" onclick={() => choose(e)}>{e.title}</button>
+              {/each}
+            </div>
+          </div>
+        {/each}
         {#each line.pros as lane, li}
           <div class="row"><span class="lab">{li ? "" : "Expériences pro"}</span>
             <div class="track">
@@ -388,7 +400,12 @@
           <h3>{ev.title}</h3>
           <p class="mono when">{span(ev)}</p>
           {#if ev.detail}<p>{ev.detail}</p>{/if}
-          {#if se}<DatesEditor slug={se.slug} stage />{:else if ev.kind === "phase"}<PhaseDates i={ev.phase} />{/if}
+          {#if se}<DatesEditor slug={se.slug} stage />{:else if ev.kind === "phase"}<PhaseDates i={ev.phase} />{:else if ev.kind === "job"}{@const j = S.jobs.find(x => x.id === ev.job)}
+            {#if j}<div class="jobdates">
+              <label>Début <input type="date" bind:value={j.from}></label>
+              <label>Fin <input type="date" min={j.from} bind:value={j.until}></label>
+              <button type="button" class="btn small" onclick={() => (ui.dialog = "settings")}>Rythme et heures dans Réglages</button>
+            </div>{/if}{/if}
           <div class="acts">
             {#if ev.slug}<button type="button" class="btn small" onclick={() => (ui.info = ev.slug)}>Fiche du projet</button>{/if}
             <button type="button" class="btn small ghost" onclick={() => (sel = null)}>Fermer</button>
@@ -472,6 +489,11 @@
   .bar.alt { background: color-mix(in srgb, var(--c) 40%, var(--surface)) }
   .bar:hover { background: color-mix(in srgb, var(--c) 50%, var(--surface)); z-index: 2; overflow: visible; min-width: max-content }
   .bar.ph { background: color-mix(in srgb, var(--c) 14%, var(--surface)); box-shadow: inset 0 3px 0 var(--c); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em }
+  .jobdates { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line) }
+  .jobdates label { display: grid; grid-template-columns: 60px 1fr; align-items: center; gap: 8px; font-size: 12.5px }
+  .jobdates .btn { justify-self: start }
+  .bar.job { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 14%, var(--surface)) 0 6px, color-mix(in srgb, var(--c) 24%, var(--surface)) 6px 12px) }
+  .bar.job.open { mask-image: linear-gradient(90deg, #000 85%, transparent) }
   .bar.pro { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, var(--surface)) 0 6px, color-mix(in srgb, var(--c) 28%, var(--surface)) 6px 12px) }
   .bar.past { opacity: .55 }
   .bar.sel, .pin.sel { outline: 2px solid var(--c); outline-offset: 1px; z-index: 3 }

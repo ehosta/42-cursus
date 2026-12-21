@@ -37,8 +37,24 @@ export const proDefaults = slug => P[slug]?.kind === "alt"
 export const rhythmDefaults = rhythm =>
   rhythm === "part" ? { workH: 21, schoolH: Math.round((S.time.hpw * 2) / 5) } : { workH: 35, schoolH: S.time.freeH };
 
+// Jobs outside the RNCP work experiences (a CDI kept alongside, a student job…): they don't count for any title or
+// for the alumnization clocks, they only take hours away from school while they run. until "" = no end date.
+export const JOB_TYPES = { cdi: "CDI", cdd: "CDD", interim: "Intérim / extra", freelance: "Freelance", other: "Autre" };
+export const newJob = () => ({ id: uid(), name: "Mon emploi", type: "cdi", rhythm: "part", workH: 21, schoolH: Math.round((S.time.hpw * 2) / 5),
+  companyWeeks: 3, schoolWeeks: 1, from: new Date().toISOString().slice(0, 10), until: "" });
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+function cleanJobs(jobs) {
+  return (Array.isArray(jobs) ? jobs : []).filter(j => j && ISO.test(j.from || "")).map(j => ({
+    id: j.id || uid(), name: String(j.name || "Emploi"), type: j.type in JOB_TYPES ? j.type : "other",
+    rhythm: ["full", "part", "weeks"].includes(j.rhythm) ? j.rhythm : "part",
+    workH: Math.max(0, Number(j.workH) || 0), schoolH: Math.max(0, Number(j.schoolH) || 0),
+    companyWeeks: Math.max(1, Number(j.companyWeeks) || 1), schoolWeeks: Math.max(1, Number(j.schoolWeeks) || 1),
+    from: j.from, until: ISO.test(j.until || "") ? j.until : "",
+  }));
+}
+
 // Fields that make up one "parcours" (what is saved, exported and imported).
-const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "mark", "dbl", "tracked", "time"];
+const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "jobs", "mark", "dbl", "tracked", "time"];
 
 function cleanPhases(phases) {
   const seen = new Set();
@@ -68,14 +84,14 @@ function splitByDeps(ph) {
 export function fromPreset(pr) {
   const phases = cleanPhases(pr.phases).flatMap(splitByDeps).map(ph => ({ ...ph, id: uid(), name: /^Phase \d+$/.test(ph.name) ? "" : ph.name }));
   phases.forEach((ph, i) => { if (!ph.name) ph.name = `Phase ${i + 1}`; });
-  return { name: `${pr.name} (${pr.variant})`, phases, marks: {}, pro: {}, prog: {} };
+  return { name: `${pr.name} (${pr.variant})`, phases, marks: {}, pro: {}, prog: {}, jobs: [] };
 }
 
 // A blank profile: no level, nothing validated, no title aimed at, an empty parcours.
 const blank = () => ({
   name: "Mon parcours",
   level: 0, validated: {}, coreDone: false, tracked: [], mark: 100, dbl: 0,
-  marks: {}, pro: {}, prog: {}, time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
+  marks: {}, pro: {}, prog: {}, jobs: [], time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
   fav: [], themes: [], hideDone: true, favOnly: false, openOnly: false, hideObsolete: false, catFilter: "", sort: "score", q: "",
   view: "plan", graph: { scope: "all", focus: null, showDone: true, highlight: true, mode: "3d", isolated: true, v: 3 },
   // calendar page: view, event types shown, fixe / relatif, custom number of months, period shown ({ y, m } or null)
@@ -109,7 +125,7 @@ function initial() {
       // v3: 3D (free flight) becomes the default view once for everyone
       cal: { ...base.cal, ...(saved.cal || {}) },
       graph: saved.graph?.v === 3 ? { ...base.graph, ...saved.graph } : { ...base.graph, ...(saved.graph || {}), mode: "3d", v: 3 },
-      marks: saved.marks || {}, pro: saved.pro || {}, prog: saved.prog || {},
+      marks: saved.marks || {}, pro: saved.pro || {}, prog: saved.prog || {}, jobs: cleanJobs(saved.jobs),
       phases: cleanPhases(saved.phases),
     });
     delete base.example;
@@ -244,6 +260,7 @@ export function applyPlan(data) {
   S.marks = data.marks || {};
   S.pro = data.pro || {};
   S.prog = data.prog || {};
+  S.jobs = cleanJobs(data.jobs);
   if (data.mark) S.mark = Number(data.mark);
   else if (data.bonus) S.mark = data.bonus === "all" ? 125 : 100;
   if (data.dbl !== undefined) S.dbl = Number(data.dbl);

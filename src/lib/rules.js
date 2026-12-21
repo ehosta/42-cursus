@@ -56,8 +56,11 @@ export const monthTxt = d => d.toLocaleDateString("fr-FR", { month: "short", yea
 function contract(s, defStart) {
   const c = proCfg(s), set = fromIso(S.prog?.[s]?.from);
   const start = +(set ?? defStart);
-  return { slug: s, start, end: start + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY, cfg: c, cap: proCapacity(c), set: !!set, defStart };
+  return { slug: s, name: P[s].name, start, end: start + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY, cfg: c, cap: proCapacity(c), set: !!set, defStart };
 }
+// Jobs outside the RNCP (S.jobs): same rhythms, their own dates, open-ended when no end date is set.
+const jobContracts = () => (S.jobs || []).map(j => ({ slug: `job:${j.id}`, job: j.id, name: j.name, start: +fromIso(j.from),
+  end: j.until ? +fromIso(j.until) + DAY : Infinity, cfg: { ...j, contract: j.type, workH: j.workH }, cap: proCapacity(j), set: true }));
 // Hours a week for school at time `t`.
 const capAt = (t, contracts, hpw) => contracts.reduce((cap, c) => (t >= c.start && t < c.end ? Math.min(cap, c.cap) : cap), hpw);
 // When `hours` of work started at `from` are done, day by day at the hours available then (10 years at most).
@@ -93,7 +96,7 @@ export function timeline() {
   const start = /^\d{4}-\d{2}$/.test(t.start) ? t.start : "2027-01";
   let cursor = +addWeeks(start, 0);
   // contracts with a start set by hand are known from the start; the others begin with their phase
-  const contracts = [];
+  const contracts = jobContracts();
   for (const ph of S.phases) for (const s of ph.items) if (P[s].pro && fromIso(S.prog?.[s]?.from)) contracts.push(contract(s, 0));
   return S.phases.map((ph, i) => {
     const projects = ph.items.filter(s => !P[s].pro);
@@ -165,7 +168,7 @@ export function timeline() {
       if (soon > nowPts) advice.push(`Tu as ${nowPts} point${nowPts > 1 ? "s" : ""} de correction : ${ready.length ? `tes projets en attente d’évals en demandent ${soon}` : `ta prochaine soutenance en demande ${soon}`}. Corrige ${soon - nowPts} fois avant de les lancer.`);
     }
     if (!onlyPro && during.length && (during.length > 1 || during[0].start > +from || during[0].end < +to)) {
-      const parts = during.map(c => `${nameOf(c.slug)} du ${dateFr(new Date(Math.max(c.start, +from)))} au ${dateFr(new Date(Math.min(c.end, +to) - DAY))} (~${Math.round(c.cap)} h/sem)`);
+      const parts = during.map(c => `${c.name} du ${dateFr(new Date(Math.max(c.start, +from)))} au ${dateFr(new Date(Math.min(c.end, +to) - DAY))} (~${Math.round(c.cap)} h/sem)`);
       advice.push(`Le rythme change pendant la phase : ${parts.join(", ")} ; le reste du temps, ${t.hpw} h/sem. Les durées des projets en tiennent compte.`);
     }
     if (onlyPro) advice.push("Cette phase ne contient que des contrats : ils sont posés à côté des autres phases, qui continuent pendant ce temps au rythme du contrat.");
@@ -188,6 +191,8 @@ const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fromIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T00:00:00`) : null);
 export const schedule = tl => tl.flatMap(t => t.sched);
+// Jobs outside the RNCP, for the calendar (their own track).
+export const jobsSched = () => jobContracts().map(c => ({ slug: c.slug, job: c.job, kind: "job", name: c.name, start: new Date(c.start), end: Number.isFinite(c.end) ? new Date(c.end) : null, cfg: c.cfg, cap: c.cap }));
 // Items of phase i from `from` (ms): projects one after the other at the hours available, times `factor` (the phase's
 // planned length over the time the work needs); contracts at their own dates.
 function placePhase(i, from, factor, contracts, own) {
@@ -221,11 +226,11 @@ function placePhase(i, from, factor, contracts, own) {
     }
     const days = Math.round((dayOf(new Date(end - 1)) - dayOf(new Date(estEnd - 1))) / DAY);
     // contracts running during the project: its hours a week change with them
-    const during = overlapping(start, end, contracts);
+    const during = overlapping(start, end, contracts).filter(c => Math.min(c.end, end) - Math.max(c.start, start) >= DAY);
     out.push({ slug: s, phase: i, kind: "project", start: new Date(start), submit: new Date(submit), end: new Date(end), stage: st, evals: evalsLeft(s), alt: k++ % 2 === 1,
       estStart: new Date(estStart), estEnd: new Date(estEnd), estSubmit: new Date(estSubmit), setStart: !!fromIso(pr.from), setEnd: !!until && st !== "done",
       done: st === "done", late: st !== "done" && days > 0 ? days : 0, early: st !== "done" && days < 0 ? -days : 0, auto,
-      during: during.map(c => ({ slug: c.slug, cap: c.cap, from: new Date(Math.max(c.start, start)), to: new Date(Math.min(c.end, end)) })),
+      during: during.map(c => ({ slug: c.slug, name: c.name, job: !!c.job, cap: c.cap, from: new Date(Math.max(c.start, start)), to: new Date(Math.min(c.end, end)) })),
       work: workOf(during), rate: avgCap(start, end, contracts, hpw) });
     cur = Math.max(cur, end); // the next project starts when this one ends (never before the previous ones)
   }

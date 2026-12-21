@@ -5,6 +5,7 @@
   import { toast, ui } from "../lib/model.svelte.js";
   import { gainOf } from "../lib/rules.js";
   import TimeSettings from "./TimeSettings.svelte";
+  import JobsSettings from "./JobsSettings.svelte";
 
   // level as on the intra: whole level + completion % of the next one
   const lvInt = $derived(Math.floor(baseLevel()));
@@ -89,6 +90,10 @@
 
 <section>
   <TimeSettings embedded />
+</section>
+
+<section id="jobs">
+  <JobsSettings />
 </section>
 
 <section>
