@@ -1,4 +1,4 @@
-# Développer l’Atelier parcours RNCP
+# Développer 42 cursus
 
 Svelte 5 (runes) + Vite, compilé en un seul fichier `dist/index.html` statique (JS, CSS et données embarqués, via `vite-plugin-singlefile`).
 

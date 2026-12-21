@@ -14,7 +14,7 @@
 <header class="top" bind:clientHeight={hh}>
   <a class="brand" href="#parcours" onclick={e => { e.preventDefault(); go("plan"); }}>
     <span class="logo" aria-hidden="true">{@html logo}</span>
-    <h1>Atelier <em>parcours</em></h1>
+    <h1 aria-label="42 cursus"><b aria-hidden="true">42</b><em aria-hidden="true">cursus</em></h1>
   </a>
 
   <nav class="seg" aria-label="Pages">
@@ -43,8 +43,14 @@
   .logo { width: 32px; height: 32px; display: block; border-radius: 9px; box-shadow: 0 4px 14px -6px color-mix(in srgb, var(--accent) 70%, transparent); transition: transform .3s cubic-bezier(.3,1.4,.5,1) }
   .logo :global(svg) { display: block; width: 100%; height: 100% }
   .brand:hover .logo { transform: rotate(-6deg) scale(1.05) }
-  h1 { font-size: 17px }
-  h1 em { font-style: normal; color: var(--accent) }
+  /* wordmark: a heavy, tight "42" and a lighter "cursus" in the accent gradient, on one baseline */
+  h1 { display: flex; align-items: baseline; gap: 5px; font-size: 19px; line-height: 1; letter-spacing: -.02em }
+  h1 b { font-family: var(--f-mono, ui-monospace, monospace); font-weight: 800; letter-spacing: -.06em;
+    padding: 2px 5px 3px; border-radius: 6px; color: var(--bg); background: var(--fg); font-size: 16px }
+  h1 em { font-style: normal; font-weight: 650;
+    background: linear-gradient(100deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #c084fc));
+    -webkit-background-clip: text; background-clip: text; color: transparent }
+  .brand:hover h1 b { background: var(--accent) }
   .end { margin-left: auto; display: flex; gap: 8px; align-items: center }
   .lvl { border: 0; background: none; font-size: 12.5px; color: var(--muted); padding: 4px 8px; border-radius: 8px }
   .lvl b { color: var(--accent); font-weight: 600 }
