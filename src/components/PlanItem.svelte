@@ -194,7 +194,6 @@
   .prog label { display: inline-flex; align-items: center; gap: 3px }
   .prog input { width: 44px; font-size: 11.5px; padding: 1px 4px; text-align: right }
   .prog .coef { margin-left: auto }
-  .prog input.day { width: auto; text-align: left }
   .when { justify-self: start; border: 0; background: none; padding: 1px 4px; margin-left: -4px; border-radius: 6px; font-size: 11px; color: var(--muted); text-align: left }
   .when:hover { background: var(--sunk); color: var(--fg) }
   .when.set { color: var(--accent) }
@@ -223,4 +222,20 @@
   .mv .icon-btn { width: 22px; height: 22px; font-size: 12px; border-radius: 999px }
   .item:hover .mv, .item:focus-within .mv { opacity: 1; transform: none }
   @media (hover: none) { .mv { opacity: 1; transform: none } }
-</style>
+
+  /* As a row, when the phase is wide enough: name and hours on the left, progress over dates on the right;
+     details (contract, dates editor, tags, warnings) below over the full width */
+  @container (min-width: 560px) {
+    .item { grid-template-columns: minmax(0, 1fr) 330px; column-gap: 14px; row-gap: 3px; align-items: center; padding: 8px 12px }
+    .row1 { grid-column: 1; grid-row: 1 }
+    .meta { grid-column: 1; grid-row: 2; flex-wrap: nowrap; white-space: nowrap; overflow: hidden }
+    .mark { margin-left: 4px }
+    .prog { grid-column: 2; grid-row: 1; flex-wrap: nowrap; justify-content: flex-end }
+    .prog .coef { margin-left: 0 }
+    .prog label { white-space: nowrap }
+    .prog select { max-width: 140px }
+    .when { grid-column: 2; grid-row: 2; justify-self: end; margin: 0 -4px 0 0; white-space: nowrap }
+    .item.pro .when { grid-row: 1 / span 2 }
+    .item > :global(*):not(.row1):not(.meta):not(.prog):not(.when):not(.mv) { grid-column: 1 / -1 }
+    .cfg { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) }
+  }</style>

@@ -24,7 +24,7 @@
     let idx = ph.items.length;
     if (card) {
       const r = card.getBoundingClientRect();
-      idx = ph.items.indexOf(card.dataset.slug) + (e.clientX > r.left + r.width / 2 ? 1 : 0);
+      idx = ph.items.indexOf(card.dataset.slug) + (e.clientY > r.top + r.height / 2 ? 1 : 0); // one row per item
     }
     over = idx;
   }
@@ -141,10 +141,11 @@
   .alumni li { color: var(--warn); background: var(--warn-bg); border-radius: var(--r-sm); padding: 4px 10px }
   .alumni li.ok { color: var(--good); background: var(--good-bg) }
   .advice { margin: 0; padding: 2px 0 2px 26px; border-left: 2px solid color-mix(in srgb, var(--pro) 45%, transparent); font-size: 12.5px; color: var(--muted); display: grid; gap: 3px }
-  .drop { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 8px; min-height: 64px; padding: 6px; margin: 0 -6px -6px;
+  /* one column: each project is a row */
+  .drop { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-height: 64px; padding: 6px; margin: 0 -6px -6px;
     border-radius: var(--r-sm); border: 1.5px dashed transparent; transition: background .2s, border-color .2s }
   .drop.over { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent-soft) 50%, transparent) }
   .slot { position: relative; min-width: 0 }
-  .slot.before::before { content: ""; position: absolute; left: -5px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent) }
+  .slot.before::before { content: ""; position: absolute; top: -5px; left: 6px; right: 6px; height: 3px; border-radius: 3px; background: var(--accent) }
   .empty { grid-column: 1 / -1; margin: 0; align-self: center; text-align: center; color: var(--faint); font-size: 13px }
 </style>
