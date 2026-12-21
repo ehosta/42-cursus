@@ -40,6 +40,7 @@ export function rhythmTxt(c) {
 }
 
 const WEEKS_PER_MONTH = 52 / 12;
+const DAY = 864e5;
 const addWeeks = (ym, w) => {
   const [y, m] = ym.split("-").map(Number);
   const d = new Date(y, m - 1, 1);
@@ -64,9 +65,10 @@ function workOf(items) {
 
 // One entry per phase with XP, levels, load, capacity, duration, dates and advice.
 export function timeline() {
-  let xp = curXp(), weeksSoFar = 0;
+  let xp = curXp();
   const t = S.time;
   const start = /^\d{4}-\d{2}$/.test(t.start) ? t.start : "2027-01";
+  let cursor = +addWeeks(start, 0);
   return S.phases.map((ph, i) => {
     const projects = ph.items.filter(s => !P[s].pro);
     const work = workOf(ph.items);
@@ -82,9 +84,13 @@ export function timeline() {
     const lvStart = lvOf(xp);
     const gain = ph.items.reduce((a, s) => a + gainOf(s), 0);
     xp += gain;
-    const from = addWeeks(start, weeksSoFar);
-    weeksSoFar += weeks;
-    const to = addWeeks(start, weeksSoFar);
+    // The phase is planned for `weeks`; its projects and contracts are placed inside (dates set by hand, delays and
+    // finished projects included) and it ends when the last of them ends: the next phase starts from there.
+    const from = new Date(cursor);
+    const plannedTo = cursor + Math.round(weeks * 7) * DAY;
+    const sched = placePhase(i, cursor, plannedTo);
+    const to = new Date(sched.length ? Math.max(cursor, ...sched.map(e => +e.end)) : plannedTo);
+    cursor = +to;
     const groups = projects.filter(s => isGroup(P[s]));
     const points = projects.reduce((a, s) => a + evalsLeft(s), 0);
     // You can't hold more than maxPts correction points. The first phase starts with the points you have now (if set),
@@ -121,7 +127,7 @@ export function timeline() {
     if (charge > 1.05 && Number.isFinite(charge)) advice.push(`Surcharge : il faudrait ~${Math.ceil(need)} semaines pour tout finir. Allonge la phase ou retire un projet.`);
     if (!Number.isFinite(charge)) advice.push(`Aucune heure dispo dans cette phase : déplace les projets.`);
 
-    return { i, work, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from, to, groups, points, have, toEarn, advice };
+    return { i, work, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from, to, plannedTo: new Date(plannedTo), sched, groups, points, have, toEarn, advice };
   });
 }
 
@@ -132,15 +138,17 @@ export function timeline() {
 // `from` and ends on `until` (earlier: shortened, later: late), and the next projects of the phase follow it.
 // Delay: a project that has started and isn't turned in by its estimated turn-in date (today is past it) is late
 // automatically: its turn-in moves to today and the rest follows. A finished project ends on its `doneAt` date.
-const DAY = 864e5;
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fromIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T00:00:00`) : null);
-export function schedule(tl) {
+export const schedule = tl => tl.flatMap(t => t.sched);
+// Items of phase i placed between `from` and `to` (ms), see above.
+function placePhase(i, from, to) {
   const out = [];
-  tl.forEach(t => {
-    const items = S.phases[t.i].items;
-    const span = +t.to - +t.from;
+  {
+    const t = { i, from: new Date(from) };
+    const items = S.phases[i].items;
+    const span = to - from;
     const projects = items.filter(s => !P[s].pro);
     const total = projects.reduce((a, s) => a + loadOf(s), 0);
     let cur = +t.from, k = 0;
@@ -180,7 +188,7 @@ export function schedule(tl) {
       out.push({ slug: s, phase: t.i, kind: "pro", start: new Date(start), end: new Date(start + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY), cfg: c,
         estStart: new Date(t.from), setStart: !!fromIso(S.prog?.[s]?.from) });
     }
-  });
+  }
   return out;
 }
 

@@ -30,7 +30,7 @@ export function events(sched, tl, al) {
     out.push({ id: `prj-${e.slug}`, kind: "project", slug: e.slug, phase: e.phase, alt: e.alt, late: e.late, done: e.done, start: day(e.start), end: lastDay(e.start, e.end),
       title: p.name, detail: e.done ? `terminé le ${dayTxt(lastDay(e.start, e.end))}` : lateTxt + (e.stage === "evals" ? `plus que ${evalTxt}` : `rendu vers le ${dayTxt(e.submit)}, puis ${evalTxt}`) });
     if (!e.done) out.push({ id: `sub-${e.slug}`, kind: "submit", slug: e.slug, phase: e.phase, start: day(e.submit), end: day(e.submit),
-      title: `Rendu · ${p.name}`, short: p.name, detail: `${evalTxt} à passer, validation estimée le ${dayTxt(e.end)}` });
+      title: `Rendu · ${p.name}`, short: p.name, detail: `${evalTxt} à passer, validation estimée le ${dayTxt(lastDay(e.start, e.end))}` });
   }
   for (const t of tl) {
     const ph = S.phases[t.i];

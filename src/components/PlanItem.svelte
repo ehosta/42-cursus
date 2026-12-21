@@ -5,6 +5,7 @@
   import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, RHYTHMS, STAGES, stageOf, coefOf, pctOf, evalsLeft, isoDay } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
   import Tags from "./Tags.svelte";
+  import DatesEditor from "./DatesEditor.svelte";
 
   let { slug, i, lvStart } = $props();
   const p = $derived(P[slug]);
@@ -31,7 +32,10 @@
     setCfg(key, e.target.value === "" || !Number.isFinite(n) ? proDefaults(slug)[key] : Math.min(max, Math.max(min, Math.round(n))));
   };
   const st = $derived(stageOf(slug));
-  const sc = $derived(M.sched.find(x => x.slug === slug)); // estimated dates (late, finished on…)
+  const sc = $derived(M.sched.find(x => x.slug === slug)); // dates shared with the calendar (late, finished on…)
+  let editDates = $state(false);
+  const short = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  const endDay = e => new Date(+e.end - 1);
   // progress / difficulty of this project; default values are not stored
   function setProg(key, v) {
     const next = { ...(S.prog[slug] || {}), [key]: v };
@@ -104,16 +108,21 @@
         <label title="Évaluations qu’il te reste à passer (chacune coûte un point de correction)">
           <input class="mono" type="number" min="0" max={S.time.evals} step="1" value={evalsLeft(slug)} onchange={numProg("left", 0, S.time.evals)}> éval{evalsLeft(slug) > 1 ? "s" : ""} restante{evalsLeft(slug) > 1 ? "s" : ""}</label>
       {/if}
-      {#if st === "done"}
-        <label title="Jour où le projet a été terminé">le
-          <input class="day" type="date" value={S.prog[slug]?.doneAt ?? ""} onchange={e => e.target.value && setProg("doneAt", e.target.value)}></label>
-      {/if}
-      {#if sc?.late}<span class="late" title="Fin estimée le {dayTxt(new Date(+sc.estEnd - 1))}">{sc.auto ? "en retard" : "retard prévu"} : {sc.late} j</span>{/if}
       {#if st !== "evals" && st !== "done"}
         <label class="coef" class:custom={coefOf(slug) !== 1} title="Difficulté pour toi : multiplie les heures du projet (1 = estimation de l’intra, 1,5 = 50 % de temps en plus, 0,75 = plus rapide)">
           diff. ×<input class="mono" type="number" min="0.25" max="5" step="0.25" value={coefOf(slug)} onchange={numProg("coef", 0.25, 5, 0.05)}></label>
       {/if}
     </div>
+  {/if}
+
+  {#if sc}
+    <button type="button" class="when mono" class:late={sc.late} class:done={sc.done} class:set={sc.setStart || sc.setEnd} aria-expanded={editDates}
+      title="Dates partagées avec le calendrier · cliquer pour les modifier" onclick={() => (editDates = !editDates)}>
+      {#if sc.done}✓ terminé le {dayTxt(endDay(sc))}
+      {:else}{short(sc.start)} → {dayTxt(endDay(sc))}{#if sc.late}&nbsp;· {sc.auto ? "en retard" : "retard prévu"} {sc.late} j{:else if sc.early}&nbsp;· {sc.early} j de moins{/if}{/if}
+      <span aria-hidden="true">{editDates ? "▴" : "✎"}</span>
+    </button>
+    {#if editDates}<DatesEditor {slug} compact />{/if}
   {/if}
 
   <Tags {slug} />
@@ -159,7 +168,12 @@
   .prog input { width: 44px; font-size: 11.5px; padding: 1px 4px; text-align: right }
   .prog .coef { margin-left: auto }
   .prog input.day { width: auto; text-align: left }
-  .prog .late { color: var(--bad); font-weight: 500 }
+  .when { justify-self: start; border: 0; background: none; padding: 1px 4px; margin-left: -4px; border-radius: 6px; font-size: 11px; color: var(--muted); text-align: left }
+  .when:hover { background: var(--sunk); color: var(--fg) }
+  .when.set { color: var(--accent) }
+  .when.late { color: var(--bad) }
+  .when.done { color: var(--good) }
+  .when span { margin-left: 3px; opacity: .7 }
   .st-done { border-left: 3px solid color-mix(in srgb, var(--good) 70%, var(--line)) }
   .prog .coef.custom input { color: var(--accent); font-weight: 600 }
   .st-wip { border-left: 3px solid color-mix(in srgb, var(--accent) 55%, var(--line)) }

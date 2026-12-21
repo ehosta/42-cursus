@@ -40,6 +40,8 @@
     ui.drag = null;
   }
   const chargeCls = $derived(!info ? "" : info.charge > 1.05 ? "bad" : info.charge > 0.85 ? "warn" : "good");
+  // weeks the phase moved past (or before) its planned end because of dates set by hand, delays or finished projects
+  const shift = $derived(info?.plannedTo ? Math.round((info.to - info.plannedTo) / (7 * 864e5)) : 0);
 </script>
 
 <article class="phase" class:work={info?.work} class:full={info?.work?.full} class:phase-over={phaseOver} class:dragging={ui.dragPhase === i}
@@ -53,7 +55,7 @@
     <input class="name" value={ph.name} aria-label="Nom de la phase"
       onchange={e => { ph.name = e.target.value.trim(); renamePhases(); }}>
     {#if info?.work}<span class="pill pro" title="~{Math.round(info.capacity)} h/sem pour l’école">{rhythmTxt(info.work)}</span>{/if}
-    <span class="dates mono">{monthTxt(info.from)} → {monthTxt(info.to)}</span>
+    <span class="dates mono" title="Dates réelles d’après les projets (dates choisies, retards, projets terminés)">{monthTxt(info.from)} → {monthTxt(info.to)}{#if shift > 0}&nbsp;<b class="late">+{shift} sem.</b>{:else if shift < 0}&nbsp;<b class="early">{shift} sem.</b>{/if}</span>
     <label class="weeks" title="Durée de la phase. Vide = calculée automatiquement.">
       <input type="number" min="1" max="200" placeholder={info.auto} value={ph.weeks ?? ""}
         onchange={e => (ph.weeks = Number(e.target.value) > 0 ? Number(e.target.value) : null)}> sem.
@@ -112,6 +114,8 @@
   .name { font: 650 16px var(--f-display); border: 1px solid transparent; background: transparent; padding: 2px 6px; margin-left: -6px; border-radius: 8px; width: 16ch; min-width: 0 }
   .name:hover, .name:focus { border-color: var(--line); background: var(--surface) }
   .dates { font-size: 12px; color: var(--muted); margin-left: auto }
+  .dates .late { color: var(--bad); font-weight: 600 }
+  .dates .early { color: var(--good); font-weight: 600 }
   .weeks { font-size: 12px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center }
   .weeks input::placeholder { color: var(--faint) }
   .weeks input { width: 62px; padding: 2px 6px; font-size: 12px }
