@@ -193,7 +193,7 @@
 
   const span = e => (sameDay(e.start, e.end) ? dayTxt(e.start) : `${dayTxt(e.start)} → ${dayTxt(e.end)}`);
   async function exportIcs() {
-    const name = `${S.name} · 42 cursus`;
+    const name = `${S.name} · 42 Cursus`;
     if (await download(`${slugify(S.name)}.ics`, toIcs(all, name), "text/calendar")) toast(`${all.length} événements exportés`);
     else toast("Téléchargement indisponible ici");
   }

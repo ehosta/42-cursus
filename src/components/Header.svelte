@@ -14,7 +14,7 @@
 <header class="top" bind:clientHeight={hh}>
   <a class="brand" href="#parcours" onclick={e => { e.preventDefault(); go("plan"); }}>
     <span class="logo" aria-hidden="true">{@html logo}</span>
-    <h1 aria-label="42 cursus"><b aria-hidden="true">42</b><em aria-hidden="true">cursus</em></h1>
+    <h1 aria-label="42 Cursus"><b aria-hidden="true">42</b><em aria-hidden="true">Cursus</em></h1>
   </a>
 
   <nav class="seg" aria-label="Pages">

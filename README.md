@@ -1,4 +1,4 @@
-# 42 cursus
+# 42 Cursus
 
 **→ [cursus.elouann.dev](https://cursus.elouann.dev)**
 
