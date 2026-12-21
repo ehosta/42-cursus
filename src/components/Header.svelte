@@ -53,9 +53,11 @@
   .logo :global(svg) { display: block; width: 100%; height: 100% }
   .brand:hover .logo { transform: rotate(-6deg) scale(1.05) }
   /* wordmark: a heavy, tight "42" and a lighter "cursus" in the accent gradient, on one baseline */
-  h1 { display: flex; align-items: baseline; gap: 5px; font-size: 19px; line-height: 1; letter-spacing: -.02em }
-  h1 b { font-family: var(--f-mono, ui-monospace, monospace); font-weight: 800; letter-spacing: -.06em;
-    padding: 2px 5px 3px; border-radius: 6px; color: var(--bg); background: var(--fg); font-size: 16px }
+  h1 { display: flex; align-items: center; gap: 6px; font-size: 19px; line-height: 1; letter-spacing: -.02em }
+  /* the pill is centred on the word; the right padding makes up for the negative tracking after the last digit */
+  h1 b { display: inline-grid; place-items: center; height: 22px; box-sizing: border-box;
+    padding: 1px calc(5px + .06em) 0 5px; font-family: var(--f-mono, ui-monospace, monospace); font-weight: 800; letter-spacing: -.06em;
+    line-height: 1; border-radius: 6px; color: var(--bg); background: var(--fg); font-size: 15px }
   h1 em { font-style: normal; font-weight: 650;
     background: linear-gradient(100deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #c084fc));
     -webkit-background-clip: text; background-clip: text; color: transparent }
