@@ -72,21 +72,22 @@ export function monthGrid(year, month, evs) {
 
 // Year view: for each day of the year, what's on it (the project being worked on, a work experience, one-day markers).
 const keyOf = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-export function yearDays(year, evs) {
+// 12 months from (year, month0): a calendar year (month0 = 0) or a rolling year.
+export function yearDays(year, evs, month0 = 0) {
   const map = new Map();
   const get = d => { const k = keyOf(d); if (!map.has(k)) map.set(k, { spans: [], marks: [] }); return map.get(k); };
-  const a = new Date(year, 0, 1), b = new Date(year, 11, 31);
+  const a = new Date(year, month0, 1), b = new Date(year, month0 + 12, 0);
   for (const e of evs) {
     if (e.end < a || e.start > b) continue;
     if (e.kind === "project" || e.kind === "pro") {
       for (let d = e.start < a ? a : e.start; d <= e.end && d <= b; d = addDays(d, 1)) get(d).spans.push(e);
     } else get(e.start).marks.push(e);
   }
-  const months = Array.from({ length: 12 }, (_, m) => {
-    const first = new Date(year, m, 1);
+  const months = Array.from({ length: 12 }, (_, k) => {
+    const first = new Date(year, month0 + k, 1), y = first.getFullYear(), m = first.getMonth();
     const blanks = (first.getDay() + 6) % 7;
-    const n = new Date(year, m + 1, 0).getDate();
-    return { m, blanks, days: Array.from({ length: n }, (_, i) => { const d = new Date(year, m, i + 1); return { d, ...(map.get(keyOf(d)) || { spans: [], marks: [] }) }; }) };
+    const n = new Date(y, m + 1, 0).getDate();
+    return { y, m, blanks, days: Array.from({ length: n }, (_, i) => { const d = new Date(y, m, i + 1); return { d, ...(map.get(keyOf(d)) || { spans: [], marks: [] }) }; }) };
   });
   return months;
 }

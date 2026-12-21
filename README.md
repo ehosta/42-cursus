@@ -21,7 +21,7 @@ Glisse les projets du catalogue (à gauche) dans des **phases** (au centre). Cha
 
 Le **bilan** (à droite) suit le niveau projeté, l’avancement de chaque titre RNCP que tu vises et liste tout ce qui coince.
 
-Une page **Calendrier**, façon Google Agenda, place tout ça dans le temps : quand commencer chaque projet, quand le rendre (passage en évals) et quand il devrait être validé, tes expériences pro, le début de chaque phase et les échéances d’alumnisation. Un clic sur un projet ou une expérience pro permet d’en changer la date de début, et pour un projet d’avancer sa date de fin prévue par rapport à l’estimation ; les projets suivants de la phase s’enchaînent à partir de là. Cinq vues : mois, année (12 mini-calendriers), frise des 12 mois, frise des 5 ans à venir et agenda ; export `.ics` pour l’importer dans Google Agenda, Apple Calendrier ou Outlook.
+Une page **Calendrier**, façon Google Agenda, place tout ça dans le temps : quand commencer chaque projet, quand le rendre (passage en évals) et quand il devrait être validé, tes expériences pro, le début de chaque phase et les échéances d’alumnisation. Un clic sur un projet ou une expérience pro permet d’en changer la date de début, et pour un projet d’avancer sa date de fin prévue par rapport à l’estimation ; les projets suivants de la phase s’enchaînent à partir de là. Cinq vues : mois, année (12 mini-calendriers), frise des 12 mois, frise des 5 ans à venir (ces trois-là en années civiles « fixe » ou glissantes depuis le mois en cours « relatif ») et agenda ; export `.ics` pour l’importer dans Google Agenda, Apple Calendrier ou Outlook.
 
 Une page **Graphe** montre les dépendances entre projets, en 2D ou en 3D, groupées par thème.
 

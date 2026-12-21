@@ -36,15 +36,26 @@
   // start on this month if the parcours covers it, else on its first month
   const startMonth = () => { const d = range[0] <= today && today <= range[1] ? today : range[0]; return { y: d.getFullYear(), m: d.getMonth() }; };
   let cur = $state(startMonth());
-  const shift = n => { const d = new Date(cur.y, cur.m + (view === "year" ? 12 * n : n), 1); cur = { y: d.getFullYear(), m: d.getMonth() }; };
-  const year = $derived(yearDays(cur.y, evs));
+  // year-like views (Année, 12 mois, 5 ans): "fixe" = calendar years from January, "relatif" = from the month shown
+  // (today's month when switching), moving one month at a time
+  let rel = $state(false);
+  const multi = $derived(view === "year" || view === "line" || view === "five");
+  const shift = n => { const d = new Date(cur.y, cur.m + (multi && !rel ? 12 * n : n), 1); cur = { y: d.getFullYear(), m: d.getMonth() }; };
+  function setRel(on) {
+    rel = on;
+    if (on) cur = { y: today.getFullYear(), m: today.getMonth() };
+  }
+  const year = $derived(yearDays(cur.y, evs, rel ? cur.m : 0));
   let selDay = $state(null); // year view: day clicked, with its events
   const pick = x => { selDay = null; sel = x; };
-  const openMonth = m => { cur = { y: cur.y, m }; view = "month"; };
+  const openMonth = mo => { cur = { y: mo.y, m: mo.m }; view = "month"; };
   // timeline views ("frise"): 12 months or 5 years spread horizontally
   const isLine = $derived(view === "line" || view === "five");
-  const tFrom = $derived(new Date(cur.y, 0, 1));
-  const tTo = $derived(new Date(cur.y + (view === "five" ? 5 : 1), 0, 1));
+  const tFrom = $derived(new Date(cur.y, rel ? cur.m : 0, 1));
+  const tTo = $derived(new Date(tFrom.getFullYear(), tFrom.getMonth() + (view === "five" ? 60 : 12), 1));
+  const monthYear = d => d.toLocaleDateString("fr-FR", { month: "short", year: "numeric" });
+  const rangeTitle = $derived(!rel ? (view === "five" ? `${cur.y} – ${cur.y + 4}` : String(cur.y))
+    : `${monthYear(tFrom)} – ${monthYear(new Date(tTo.getFullYear(), tTo.getMonth() - 1, 1))}`);
   const pct = d => Math.min(100, Math.max(0, ((d - tFrom) / (tTo - tFrom)) * 100));
   const wpct = e => Math.max(0.15, pct(addDays(e.end, 1)) - pct(e.start));
   let lineW = $state(900);
@@ -67,8 +78,10 @@
     const ticks = [];
     for (let d = new Date(tFrom); d < tTo; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
       const m = d.getMonth();
-      if (view === "five" ? m % 3 === 0 : true) ticks.push({ d, x: pct(d), year: m === 0,
-        label: view === "five" ? (m === 0 ? String(d.getFullYear()) : "") : d.toLocaleDateString("fr-FR", { month: "short" }) });
+      const first = +d === +tFrom;
+      if (view === "five" ? m % 3 === 0 || first : true) ticks.push({ d, x: pct(d), year: m === 0,
+        label: view === "five" ? (m === 0 ? String(d.getFullYear()) : first ? monthYear(d) : "")
+          : rel && (m === 0 || first) ? d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }) : d.toLocaleDateString("fr-FR", { month: "short" }) });
     }
     return { projects, laneOf, phases, ticks, pros: pack(vis.filter(e => e.kind === "pro")),
       submits: vis.filter(e => e.kind === "submit"), alumni: vis.filter(e => e.kind === "level" || e.kind === "gap" || e.kind === "limit") };
@@ -114,9 +127,13 @@
         <button type="button" class="icon-btn" aria-label="Mois suivant" onclick={() => shift(1)}>›</button>
         <h2>{title}</h2>
       {:else if view === "year" || isLine}
-        <button type="button" class="icon-btn" aria-label="Année précédente" onclick={() => shift(-1)}>‹</button>
-        <button type="button" class="icon-btn" aria-label="Année suivante" onclick={() => shift(1)}>›</button>
-        <h2>{view === "five" ? `${cur.y} – ${cur.y + 4}` : cur.y}</h2>
+        <button type="button" class="icon-btn" aria-label={rel ? "Mois précédent" : "Année précédente"} onclick={() => shift(-1)}>‹</button>
+        <button type="button" class="icon-btn" aria-label={rel ? "Mois suivant" : "Année suivante"} onclick={() => shift(1)}>›</button>
+        <h2>{rangeTitle}</h2>
+        <div class="seg mode" role="group" aria-label="Période">
+          <button type="button" aria-pressed={!rel} onclick={() => setRel(false)} title="Années civiles, de janvier à décembre">Fixe</button>
+          <button type="button" aria-pressed={rel} onclick={() => setRel(true)} title="À partir du mois en cours, glisse mois par mois">Relatif</button>
+        </div>
       {:else}
         <h2>Agenda</h2>
       {/if}
@@ -220,7 +237,7 @@
       <div class="year">
         {#each year as mo}
           <div class="mini">
-            <button type="button" class="mname" onclick={() => openMonth(mo.m)}>{new Date(cur.y, mo.m, 1).toLocaleDateString("fr-FR", { month: "long" })}</button>
+            <button type="button" class="mname" onclick={() => openMonth(mo)}>{new Date(mo.y, mo.m, 1).toLocaleDateString("fr-FR", rel && (mo.m === 0 || mo === year[0]) ? { month: "long", year: "numeric" } : { month: "long" })}</button>
             <div class="mgrid">
               {#each WD as d}<span class="mwd">{d[0]}</span>{/each}
               {#each { length: mo.blanks } as _}<span></span>{/each}
@@ -319,6 +336,8 @@
   .nav { display: flex; align-items: center; gap: 6px; margin-right: auto }
   .nav h2 { font-size: 22px; margin-left: 6px; text-transform: capitalize }
   .nav .icon-btn { font-size: 20px; color: var(--muted) }
+  .nav .mode { margin-left: 10px }
+  .nav .mode button { padding: 3px 10px; font-size: 12px }
   .filters { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center }
   .filters .note { margin-left: auto }
   .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; padding: 3px 10px 3px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); cursor: pointer }
@@ -380,7 +399,7 @@
     font-size: 9.5px; font-weight: 700; color: var(--c); display: grid; place-items: center }
   .pin.al span { rotate: -45deg; line-height: 1 }
   .now { position: absolute; top: 8px; bottom: 8px; left: calc(14px + var(--lab) + (100% - 28px - var(--lab)) * var(--x) / 100); width: 2px; background: var(--accent); pointer-events: none; z-index: 4 }
-  .now span { position: absolute; top: -2px; left: 4px; font-size: 10px; color: var(--accent); white-space: nowrap }
+  .now span { position: absolute; bottom: -4px; left: 4px; font-size: 10px; color: var(--accent); white-space: nowrap }
   .pad { padding: 12px 0 }
 
   /* year */
