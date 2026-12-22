@@ -2,7 +2,7 @@
 // and the alumnization deadlines; month-grid layout and .ics export (Google Agenda, Apple Calendar, Outlook…).
 import { P, nameOf } from "./catalog.js";
 import { S } from "./state.svelte.js";
-import { CONTRACTS, rhythmTxt } from "./rules.js";
+import { CONTRACTS, rhythmTxt, ptsTxt } from "./rules.js";
 import { dayTxt } from "./alumni.js";
 
 const DAY = 864e5;
@@ -38,9 +38,10 @@ export function events(sched, tl, al) {
     const short = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
     const workTxt = e.done || !e.during?.length ? "" : ` · pendant ${e.during.map(c => `${c.name} (~${Math.round(c.cap)} h/sem${+c.from > +e.start ? ` dès le ${short(c.from)}` : ""}${+c.to < +e.end ? ` jusqu’au ${short(new Date(+c.to - 864e5))}` : ""})`).join(", ")}, soit ~${Math.round(e.rate)} h/sem en moyenne`;
     out.push({ id: `prj-${e.slug}`, kind: "project", slug: e.slug, phase: e.phase, alt: e.alt, late: e.late, done: e.done, start: day(e.start), end: lastDay(e.start, e.end),
+      ...(e.done || !e.evals ? {} : { submit: day(e.submit), evals: e.evals }), // evaluations from `submit` to `end`
       title: p.name, detail: e.done ? `terminé le ${dayTxt(lastDay(e.start, e.end))}` : lateTxt + (e.stage === "evals" ? `plus que ${evalTxt}` : `rendu vers le ${dayTxt(e.submit)}, puis ${evalTxt}`) + compTxt + workTxt });
-    if (!e.done) out.push({ id: `sub-${e.slug}`, kind: "submit", slug: e.slug, phase: e.phase, start: day(e.submit), end: day(e.submit),
-      title: `Rendu · ${p.name}`, short: p.name, detail: `${evalTxt} à passer, validation estimée le ${dayTxt(lastDay(e.start, e.end))}` });
+    if (!e.done && e.stage !== "evals") out.push({ id: `sub-${e.slug}`, kind: "submit", slug: e.slug, phase: e.phase, start: day(e.submit), end: day(e.submit),
+      title: `Rendu · ${p.name}`, short: p.name, detail: `${evalTxt} à passer, validation estimée le ${dayTxt(lastDay(e.start, e.end))}${e.pts?.need ? ` · ${ptsTxt(e)}` : ""}` });
   }
   for (const t of tl) {
     if (t.onlyPro) continue; // a phase of contracts only: its contracts are shown on their own track
@@ -60,6 +61,15 @@ export function events(sched, tl, al) {
   return out.sort((a, b) => (b.kind === "phase") - (a.kind === "phase") || a.start - b.start || (b.end - b.start) - (a.end - a.start));
 }
 
+// Where the evaluations start inside the days a..b (dates, both included) of a project event, in % of their width
+// (100: none of these days).
+export function evalFrom(e, a, b) {
+  if (!e.submit) return 100;
+  const n = Math.round((b - a) / DAY) + 1;
+  return Math.min(100, Math.max(0, (Math.round((e.submit - a) / DAY) / n) * 100));
+}
+export const inEvals = (e, d) => !!e.submit && d >= e.submit;
+
 // Month grid starting on Monday: weeks of 7 days, each with its events laid out in lanes (like Google Agenda).
 export function monthGrid(year, month, evs) {
   const first = new Date(year, month, 1);
@@ -75,7 +85,7 @@ export function monthGrid(year, month, evs) {
       let lane = lanes.findIndex(l => l.every(([x, y]) => b < x || a > y));
       if (lane < 0) { lane = lanes.length; lanes.push([]); }
       lanes[lane].push([a, b]);
-      placed.push({ e, a, b, lane, contL: e.start < w, contR: e.end > end });
+      placed.push({ e, a, b, lane, ev: evalFrom(e, addDays(w, a), addDays(w, b)), contL: e.start < w, contR: e.end > end });
     }
     weeks.push({ start: w, days: Array.from({ length: 7 }, (_, k) => addDays(w, k)), placed, lanes: lanes.length });
   }
@@ -118,6 +128,12 @@ function fold(line) {
   }
   return [...out, cur].join("\r\n");
 }
+// In other calendars a project is two events: the work, then the evaluations (which replace the one-day turn-in).
+export const icsEvents = evs => evs.filter(e => e.kind !== "submit").flatMap(e => !e.submit ? [e] : [
+  ...(e.submit > e.start ? [{ ...e, title: `Projet · ${e.title}`, end: addDays(e.submit, -1) }] : []),
+  { ...e, id: `sub-${e.slug}`, title: `Évals · ${e.title}`, start: e.submit,
+    detail: evs.find(x => x.id === `sub-${e.slug}`)?.detail || e.detail },
+]);
 export function toIcs(evs, name) {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//42 Cursus//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${esc(name)}`];

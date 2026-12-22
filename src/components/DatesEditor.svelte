@@ -42,7 +42,7 @@
         {#if se.setEnd && se.early}estimée : {dayTxt(lastIncl(se.estEnd))} · <b>{se.early} j de moins</b>
         {:else if se.setEnd && se.late}estimée : {dayTxt(lastIncl(se.estEnd))} · <b class="bad">{se.late} j de retard</b>
         {:else if se.auto}<b class="bad">En retard de {se.late} j</b> : rendu estimé le {dayTxt(se.estSubmit)}, dépassé. Passe-le en « Plus que les évals » ou « Terminé » une fois rendu.
-        {:else}estimée d’après tes heures · change-la pour raccourcir ou rallonger{/if}
+        {:else}rendu vers le {dayTxt(se.submit)}, puis évals · change-la pour raccourcir ou rallonger{/if}
         {#if se.setEnd}<button type="button" class="reset" onclick={() => setEnd("")}>remettre</button>{/if}</p>
     {:else}
       <p class="est">{se.open ? "sans date de fin" : `fin du contrat : ${dayTxt(lastIncl(se.end))}`}</p>

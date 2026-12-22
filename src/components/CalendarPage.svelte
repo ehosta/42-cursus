@@ -10,11 +10,12 @@
   import { S } from "../lib/state.svelte.js";
   import DatesEditor from "./DatesEditor.svelte";
   import PhaseDates from "./PhaseDates.svelte";
-  import { isoDay } from "../lib/rules.js";
+  import { isoDay, ptsTxt } from "../lib/rules.js";
   import { patchProg } from "../lib/state.svelte.js";
   import { fromIso, shiftIso, placeByDate, moveItemDates, setItemEnd, movePhaseDates, phaseOrig, setPhaseDays, layoutNow, startsNow } from "../lib/move.js";
+  import { nameOf } from "../lib/catalog.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
-  import { events, monthGrid, yearDays, KINDS, groupOf, sameDay, day, addDays, toIcs } from "../lib/calendar.js";
+  import { events, monthGrid, yearDays, KINDS, groupOf, sameDay, day, addDays, toIcs, icsEvents, evalFrom, inEvals } from "../lib/calendar.js";
   import { dayTxt } from "../lib/alumni.js";
   import { download, slugify } from "../lib/export.js";
 
@@ -168,7 +169,11 @@
     return { projects, laneOf, phases, ticks, pros: pack(vis.filter(e => e.kind === "pro")), jobs: pack(vis.filter(e => e.kind === "job")),
       submits: vis.filter(e => e.kind === "submit"), alumni: vis.filter(e => e.kind === "level" || e.kind === "gap" || e.kind === "limit") };
   });
-  const dayColor = x => { const p = x.spans.find(e => e.kind === "project") || x.spans[0]; return p ? colorOf(p) : null; };
+  const workOn = x => x.spans.find(e => e.kind === "project" && !inEvals(e, x.d)); // the project being worked on that day
+  const evalOn = x => x.spans.find(e => inEvals(e, x.d));
+  // correction points: the next turn-ins with the points left at that time
+  const points = $derived(M.sched.filter(e => e.pts?.need).sort((a, b) => a.submit - b.submit));
+  const dayColor = x => { const p = workOn(x) || x.spans.find(e => e.kind === "project") || x.spans[0]; return p ? colorOf(p) : null; };
   const goToday = () => { cur = { y: today.getFullYear(), m: today.getMonth() }; };
   const weeks = $derived(monthGrid(cur.y, cur.m, gridEvs));
   const title = $derived(new Date(cur.y, cur.m, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" }));
@@ -180,7 +185,7 @@
       if (e.kind === "project") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, { e, d: e.end, txt: `${e.done ? "Terminé" : e.late ? `Validation estimée (${e.late} j de retard)` : "Validation estimée"} · ${e.title}`, end: true, r: 2 });
       else if (e.kind === "job") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, ...(e.open ? [] : [{ e, d: e.end, txt: `Fin · ${e.title}`, end: true, r: 2 }]));
       else if (e.kind === "pro") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, { e, d: e.end, txt: `Fin · ${e.title}`, end: true, r: 2 });
-      else items.push({ e, d: e.start, txt: e.title, r: e.kind === "phase" ? 0 : 1 });
+      else items.push({ e, d: e.start, txt: e.kind === "submit" ? `${e.title}, début des évals` : e.title, r: e.kind === "phase" ? 0 : 1 });
     }
     // same day: phase start, turn-ins and deadlines, validations, then what starts
     items.sort((a, b) => a.d - b.d || a.r - b.r);
@@ -196,7 +201,8 @@
   const span = e => (e.open ? `depuis le ${dayTxt(e.start)}, sans fin` : sameDay(e.start, e.end) ? dayTxt(e.start) : `${dayTxt(e.start)} → ${dayTxt(e.end)}`);
   async function exportIcs() {
     const name = `${S.name} · 42 Cursus`;
-    if (await download(`${slugify(S.name)}.ics`, toIcs(all, name), "text/calendar")) toast(`${all.length} événements exportés`);
+    const list = icsEvents(all);
+    if (await download(`${slugify(S.name)}.ics`, toIcs(list, name), "text/calendar")) toast(`${list.length} événements exportés`);
     else toast("Téléchargement indisponible ici");
   }
 </script>
@@ -241,7 +247,7 @@
     {#each Object.entries(KINDS) as [k, l]}
       <label class="chip k-{k}"><input type="checkbox" bind:checked={show[k]}> {l}</label>
     {/each}
-    <span class="note">Dates estimées d’après tes heures dispo (Réglages) : les projets d’une phase s’enchaînent dans leur ordre.</span>
+    <span class="note">Dates estimées d’après tes heures dispo (Réglages) : un projet commence dès que le précédent est rendu, pendant ses évals.</span>
   </div>
 
   {#if !all.length}
@@ -267,7 +273,8 @@
                 onpointerdown={pe => startDrag(pe, x.e, "move")} onclick={() => choose(x.e)}>
                 {#if x.e.kind === "project" && !x.contR}<span class="grip-end" role="presentation" title="Tirer pour changer la fin"
                   onpointerdown={pe => { pe.stopPropagation(); startDrag(pe, x.e, "end"); }}></span>{/if}
-                {#if x.e.kind === "submit"}↗ {:else if x.e.kind === "level"}{x.e.bad ? "⚠" : "◆"} {:else if x.e.kind === "gap" || x.e.kind === "limit"}⚠ {:else if x.e.kind === "phase"}▸ {:else if x.e.done}✓ {/if}{x.e.short || x.e.title}
+                {#if x.ev < 100}<i class="evz" class:first={x.ev > 0} style="left:{x.ev}%">{x.ev > 0 ? `${x.e.evals} éval${x.e.evals > 1 ? "s" : ""}` : `Évals · ${x.e.title}`}</i>{/if}
+                {#if x.ev === 0}<!-- evaluations only: named in their own part -->{:else if x.e.kind === "submit"}↗ {:else if x.e.kind === "level"}{x.e.bad ? "⚠" : "◆"} {:else if x.e.kind === "gap" || x.e.kind === "limit"}⚠ {:else if x.e.kind === "phase"}▸ {:else if x.e.done}✓ {/if}{#if x.ev > 0}<span class="t" style={x.ev < 100 ? `max-width:calc(${x.ev}% - 4px)` : ""}>{x.e.short || x.e.title}</span>{/if}
               </button>
             {/each}
           </div>
@@ -298,7 +305,7 @@
               {#each lane as e (e.id)}
                 <button type="button" class="bar prj" class:alt={e.alt} class:late={e.late} class:done={e.done} class:sel={sel?.id === e.id} class:past={e.end < today} style="left:{pct(e.start)}%; width:{wpct(e)}%; --c:{colorOf(e)}"
                   title="{e.title} · {span(e)} · {e.detail} · glisser pour déplacer, tirer le bord droit pour la fin"
-                  onpointerdown={pe => startDrag(pe, e, "move")} onclick={() => choose(e)}><span>{e.done ? "✓ " : ""}{e.title}</span><i class="grip-end" role="presentation"
+                  onpointerdown={pe => startDrag(pe, e, "move")} onclick={() => choose(e)}>{#if e.submit}<i class="evz" style="left:{evalFrom(e, e.start, e.end)}%"></i>{/if}<span>{e.done ? "✓ " : ""}{e.title}</span><i class="grip-end" role="presentation"
                   onpointerdown={pe => { pe.stopPropagation(); startDrag(pe, e, "end"); }}></i></button>
               {/each}
               {#each line.submits.filter(s => line.laneOf[s.slug] === li) as s (s.id)}
@@ -350,9 +357,10 @@
               {#each { length: mo.blanks } as _}<span></span>{/each}
               {#each mo.days as x}
                 {@const c = dayColor(x)}
-                <button type="button" class="md" class:has={c} class:pro={x.spans.length && x.spans.every(e => e.kind === "pro")} class:today={sameDay(x.d, today)}
-                  class:past={x.d < today} class:pick={selDay && sameDay(selDay.d, x.d)} style={c ? `--c:${c}` : ""}
-                  title="{x.d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}{[...x.spans, ...x.marks].map(e => `\n· ${e.title}`).join('')}"
+                {@const ez = evalOn(x)}
+                <button type="button" class="md" class:has={c} class:evo={ez && !workOn(x)} class:both={ez && workOn(x)} class:pro={x.spans.length && x.spans.every(e => e.kind === "pro")} class:today={sameDay(x.d, today)}
+                  class:past={x.d < today} class:pick={selDay && sameDay(selDay.d, x.d)} style={c ? `--c:${c}; --e:${ez ? colorOf(ez) : c}` : ""}
+                  title="{x.d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}{[...x.spans, ...x.marks].map(e => `\n· ${e.title}${inEvals(e, x.d) ? " (évals)" : ""}`).join('')}"
                   onclick={() => { sel = null; selDay = x; }}>
                   {x.d.getDate()}
                   {#if x.marks.length}<i class="mk" class:bad={x.marks.some(e => e.bad)} class:sub={x.marks.every(e => e.kind === "submit")}></i>{/if}
@@ -400,6 +408,16 @@
           <h3>{ev.title}</h3>
           <p class="mono when">{span(ev)}</p>
           {#if ev.detail}<p>{ev.detail}</p>{/if}
+          {#if se?.kind === "project" && !se.done && se.evals}
+            {@const sub = day(se.submit)}{@const last = day(new Date(+se.end - 1))}
+            <div class="parts">
+              {#if sub > day(se.start)}<p><i class="sw"></i><b>Réalisation</b><span class="mono">{dayTxt(day(se.start))} → {dayTxt(addDays(sub, -1))}</span></p>{/if}
+              <p><i class="sw evs"></i><b>Évaluations ({se.evals})</b><span class="mono">{dayTxt(sub)} → {dayTxt(last)}</span></p>
+              {#if se.pts?.need}<p class="muted">{ptsTxt(se)}.</p>{/if}
+              {#if se.within?.length}<p class="muted">Commence pendant les évals de {se.within.map(nameOf).join(", ")}.</p>{/if}
+              {#if se.across?.length}<p class="muted">Pendant ses évals, tu avances déjà sur {se.across.map(nameOf).join(", ")}.</p>{/if}
+            </div>
+          {/if}
           {#if se}<DatesEditor slug={se.slug} stage />{:else if ev.kind === "phase"}<PhaseDates i={ev.phase} />{/if}
           <div class="acts">
             {#if ev.slug}<button type="button" class="btn small" onclick={() => (ui.info = ev.slug)}>Fiche du projet</button>{/if}
@@ -409,13 +427,28 @@
       {:else}
         <p class="note">Clique sur un événement pour voir ses détails.</p>
       {/if}
+      {#if points.length}
+        <div class="legend">
+          <h4>Points de correction</h4>
+          <p class="note">En poche à chaque rendu → après les évals. Plafond : {S.time.maxPts ?? 5}{S.time.pts == null || S.time.pts === "" ? " (départ supposé plein, à régler dans Réglages)" : ""}.</p>
+          <ul class="pts">
+            {#each points as e (e.slug)}
+              <li title={ptsTxt(e)}><button type="button" onclick={() => pick(all.find(x => x.id === `prj-${e.slug}`))}>{nameOf(e.slug)}</button>
+                <span class="mono muted">{e.submit.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "2-digit" })}</span>
+                <span class="mono">{e.pts.before} → {e.pts.after}</span>
+                <b class:need={e.pts.earn}>{e.pts.earn ? `+${e.pts.earn} à gagner` : "ok"}</b></li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
       <div class="legend">
         <h4>Phases</h4>
         {#each M.tl.filter(t => !t.onlyPro) as t}
           <p><span class="sw" style="background:{PALETTE[t.i % PALETTE.length]}"></span>{S.phases[t.i].name}
             <span class="muted mono">{dayTxt(t.from)} → {dayTxt(t.to)}</span></p>
         {/each}
-        <p class="note">↗ rendu estimé (passage en évals) · ◆ échéance d’alumnisation · ⚠ échéance à risque. Vue année : point bleu = rendu, vert = échéance tenue, rouge = à risque.</p>
+        <p><span class="sw evs" style="--c:var(--muted)"></span>évals (plein : réalisation)</p>
+        <p class="note">↗ rendu estimé (passage en évals) · ◆ échéance d’alumnisation · ⚠ échéance à risque. Vue année : souligné en pointillés = évals en cours, point bleu = rendu, vert = échéance tenue, rouge = à risque.</p>
       </div>
     </aside>
   </div>
@@ -462,6 +495,10 @@
   .ev.span.alt { background: color-mix(in srgb, var(--c) 38%, var(--surface)) }
   .ev.span.late { box-shadow: inset 0 -2px 0 var(--bad) }
   .ev.span.done, .bar.done { opacity: .7 }
+  /* evaluation part of a project: lighter and dashed, after the solid work part */
+  .evz { position: absolute; right: 0; top: 0; bottom: 0; box-sizing: border-box; padding: 0 5px; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: 10.5px; line-height: 18px;
+    background: color-mix(in srgb, var(--c) 7%, var(--surface)); border: 1px dashed color-mix(in srgb, var(--c) 75%, var(--surface)); border-radius: 0 5px 5px 0; pointer-events: none }
+  .ev .t { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top }
   .ev.k-pro { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, var(--surface)) 0 6px, color-mix(in srgb, var(--c) 26%, var(--surface)) 6px 12px) }
   .ev.k-phase { font-weight: 600; text-transform: uppercase; font-size: 10.5px; letter-spacing: .04em }
   .ev.cl { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0 }
@@ -491,6 +528,7 @@
   .bar.sel, .pin.sel { outline: 2px solid var(--c); outline-offset: 1px; z-index: 3 }
   /* project names may run past a short bar (lanes leave room for them) */
   .bar.prj { overflow: visible }
+  .bar.prj:hover { min-width: 0 }
   .bar.prj span { position: relative; z-index: 1; white-space: nowrap }
   .pin { position: absolute; top: 3px; translate: -50% 0; border: 0; padding: 0; z-index: 2 }
   .pin.sub { top: -3px; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--c); background: none }
@@ -520,6 +558,8 @@
   .md.has { background: color-mix(in srgb, var(--c) 30%, var(--surface)); color: var(--fg) }
   .md.has:hover { background: color-mix(in srgb, var(--c) 45%, var(--surface)) }
   .md.pro { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--pro) 18%, var(--surface)) 0 4px, color-mix(in srgb, var(--pro) 30%, var(--surface)) 4px 8px) }
+  .md.evo { background: color-mix(in srgb, var(--e) 8%, var(--surface)); outline: 1px dashed color-mix(in srgb, var(--e) 75%, var(--surface)); outline-offset: -1px }
+  .md.both::after { content: ""; position: absolute; left: 3px; right: 3px; bottom: 2px; border-bottom: 2px dotted var(--e) }
   .md.past { opacity: .55 }
   .md.today { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 600 }
   .md.pick { outline: 2px solid var(--fg); outline-offset: 1px }
@@ -552,5 +592,18 @@
   .legend h4 { margin: 0; font: 600 11px var(--f-body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
   .legend p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px }
   .legend .mono { font-size: 11px }
+  .pts { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; max-height: 260px; overflow: auto; font-size: 12px }
+  .pts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 3px 0; border-bottom: 1px solid var(--line) }
+  .pts button { border: 0; background: none; padding: 0; text-align: left; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .pts button:hover { color: var(--accent) }
+  .pts .mono { font-size: 11px }
+  .pts li > :nth-child(even) { justify-self: end }
+  .pts b { font-weight: 500; color: var(--good) }
+  .pts b.need { color: var(--warn) }
+  .parts { display: grid; gap: 3px; margin: 4px 0; padding: 8px; border-radius: var(--r-sm); background: var(--sunk) }
+  .parts p { font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px }
+  .parts .sw { background: var(--c) }
+  .parts .mono { font-size: 11px; color: var(--muted) }
+  .sw.evs { background: transparent; border: 1px dashed var(--c); box-sizing: border-box }
   .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block }
 </style>

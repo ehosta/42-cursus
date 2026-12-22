@@ -31,9 +31,9 @@
     <label><span>Début</span>
       <input type="date" value={isoDay(t.from)} onchange={e => setFrom(e.target.value)}></label>
     <p class="est">
-      {#if t.clamped}<b class="bad">Ne peut pas commencer avant la fin de la phase précédente ({dayTxt(lastIncl(t.estFrom))}).</b>
-      {:else if t.setFrom}sans date choisie : {dayTxt(t.estFrom)}, juste après la phase précédente
-      {:else}juste après la phase précédente{/if}
+      {#if t.clamped}<b class="bad">Ne peut pas commencer avant le dernier rendu de la phase précédente ({dayTxt(t.estFrom)}).</b>
+      {:else if t.setFrom}sans date choisie : {dayTxt(t.estFrom)}, dès le dernier rendu de la phase précédente
+      {:else}dès le dernier rendu de la phase précédente{/if}
       {#if t.setFrom}<button type="button" class="reset" onclick={() => setFrom("")}>remettre</button>{/if}</p>
     <label><span>Fin prévue</span>
       <input type="date" min={isoDay(t.from)} value={isoDay(lastIncl(t.plannedTo))} onchange={e => setEnd(e.target.value)}></label>

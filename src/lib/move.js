@@ -16,7 +16,7 @@ const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const layoutNow = () => M.tl.map(t => ({ from: +day(t.from), to: +t.to }));
 export const startsNow = () => Object.fromEntries(M.sched.map(e => [e.slug, +e.start]));
 function phaseAt(d, layout = layoutNow()) {
-  const i = layout.findIndex(t => +d >= t.from && +d < t.to);
+  const i = layout.findLastIndex(t => +d >= t.from && +d < t.to); // the last evaluations of a phase overlap the next one
   return i >= 0 ? i : +d < layout[0].from ? 0 : layout.length - 1;
 }
 

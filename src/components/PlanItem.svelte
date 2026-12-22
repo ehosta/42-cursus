@@ -2,7 +2,7 @@
   import { P, fmt, teamTxt, maxMark, bonusTxt } from "../lib/catalog.js";
   import { S, moveItem, removeItem, addWithPrereqs, proCfg, proDefaults, rhythmDefaults, defaultMark } from "../lib/state.svelte.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
-  import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, PRO_CONTRACTS, JOB_CONTRACTS, RHYTHMS, STAGES, stageOf, coefOf, pctOf, evalsLeft, isoDay } from "../lib/rules.js";
+  import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, PRO_CONTRACTS, JOB_CONTRACTS, RHYTHMS, STAGES, stageOf, ptsTxt, coefOf, pctOf, evalsLeft, isoDay } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
   import Tags from "./Tags.svelte";
   import DatesEditor from "./DatesEditor.svelte";
@@ -73,6 +73,7 @@
     {#if p.h}<span title="Heures de projet restantes (estimation intra × difficulté, moins ce qui est fait) + heures d’évaluation">{fmt(Math.round(projHours(slug)))} h + {fmt(evalHours(slug))} h</span>{/if}
     {#if !p.pro}<span>{teamTxt(p.team)}</span>{/if}
     {#if p.lvl}<span>niv. {p.lvl}+</span>{/if}
+    {#if sc?.pts?.earn}<span class="earn" title="Prévision au moment du rendu : {ptsTxt(sc)}">+{sc.pts.earn} pt{sc.pts.earn > 1 ? "s" : ""} à gagner</span>{/if}
     {#if !p.job}<label class="mark" class:custom title="{bonusTxt(slug)} Vide = selon ta règle de bonus (Réglages).">
       <input type="number" min={p.pro ? 100 : 0} max={maxMark(slug)} step="1" placeholder={defaultMark(slug)} value={S.marks[slug] ?? ""}
         aria-label="Note visée pour {p.name}" onchange={e => setMark(e.target.value)}>%
@@ -139,6 +140,7 @@
       title="Dates partagées avec le calendrier · cliquer pour les modifier" onclick={() => (editDates = !editDates)}>
       {#if sc.done}✓ terminé le {dayTxt(endDay(sc))}
       {:else if sc.open}dès le {dayTxt(sc.start)}, sans fin
+      {:else if sc.kind === "project" && sc.evals && !sc.late && !sc.early && st !== "evals"}{short(sc.start)} → {short(sc.submit)} · évals → {dayTxt(endDay(sc))}
       {:else}{short(sc.start)} → {dayTxt(endDay(sc))}{#if sc.late}&nbsp;· {sc.auto ? "en retard" : "retard prévu"} {sc.late} j{:else if sc.early}&nbsp;· {sc.early} j de moins{/if}{/if}
       <span aria-hidden="true">{editDates ? "▴" : "✎"}</span>
     </button>
@@ -184,6 +186,7 @@
   .xp { font-size: 12px; color: var(--accent); font-weight: 500 }
   .pro .xp { color: var(--pro) }
   .meta { font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center }
+  .earn { color: var(--warn) }
   .mark { display: inline-flex; align-items: center; gap: 1px; margin-left: auto }
   .mark input { width: 40px; padding: 0 2px; font: inherit; text-align: right; border-color: transparent; background: transparent; -moz-appearance: textfield }
   .mark input::-webkit-inner-spin-button, .mark input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0 }

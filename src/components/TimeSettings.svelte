@@ -22,6 +22,8 @@
       onchange={e => { const n = Number(e.target.value); T.pts = e.target.value === "" || !Number.isFinite(n) ? null : Math.min(T.maxPts ?? 5, Math.max(0, Math.round(n))); }}></label>
   <label>Durée d’une évaluation (min) <span class="hint">attente et mise en place comprises</span>
     <input type="number" min="15" max="180" step="5" value={T.evalMin} onchange={num("evalMin", 15, 180)}></label>
+  <label>Durée de la phase d’évals (jours) <span class="hint">du rendu à la dernière éval ; le projet suivant commence pendant ce temps</span>
+    <input type="number" min="1" max="30" value={T.evalDays} onchange={num("evalDays", 1, 30)}></label>
   <label class="check"><input type="checkbox" bind:checked={T.give}> Compter aussi les évals que tu fais pour gagner les points</label>
 </div>
 

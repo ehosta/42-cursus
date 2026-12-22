@@ -10,7 +10,7 @@ function datesOf(s) {
   const e = M.sched.find(x => x.slug === s);
   if (!e) return "";
   if (e.open) return `dès le ${dayFr(e.start)}, sans fin`;
-  return `${dayFr(e.start)} → ${dayFr(new Date(+e.end - 864e5))}${e.done ? " (terminé)" : e.late ? ` (retard ${e.late} j)` : ""}`;
+  return `${dayFr(e.start)} → ${!e.done && e.evals && e.kind === "project" ? `rendu ${dayFr(e.submit)} → évals ` : ""}${dayFr(new Date(+e.end - 864e5))}${e.done ? " (terminé)" : e.late ? ` (retard ${e.late} j)` : ""}`;
 }
 
 function rows() {

@@ -25,7 +25,7 @@ export function todo(sched, al, today = day(new Date())) {
       out.push({ slug: e.slug, date: day(e.start), kind: "start", text: `Commencer ${name}`, note: `rendu prévu le ${dayTxt(day(e.submit))}` });
     } else {
       out.push({ slug: e.slug, date: day(e.submit), kind: "work", late: !!e.late, text: `Rendre ${name}`,
-        note: e.late ? `${plural(e.late, "jour")} de retard, puis ${plural(n, "évaluation")}` : `d’ici le ${dayTxt(day(e.submit))}, puis ${plural(n, "évaluation")}` });
+        note: e.late ? `${plural(e.late, "jour")} de retard, puis ${plural(n, "évaluation")}` : `d’ici le ${dayTxt(day(e.submit))}, puis ${plural(n, "évaluation")}${e.pts?.earn ? ` · ${plural(e.pts.earn, "point")} à gagner d’ici là` : ""}` });
     }
   }
   if (al) {

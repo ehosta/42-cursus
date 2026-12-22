@@ -19,6 +19,7 @@ export const DEFAULT_TIME = {
   maxPts: 5,          // correction points you can hold at most (42 caps the wallet)
   pts: null,          // correction points you have right now (null = unknown: assume a full wallet)
   evalMin: 45,        // minutes per evaluation (incl. setup)
+  evalDays: 4,        // days from the turn-in to the last evaluation (finding the slots)
   give: true,         // count the evaluations you give to earn the points
 };
 

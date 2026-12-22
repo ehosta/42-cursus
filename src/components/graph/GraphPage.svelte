@@ -19,7 +19,7 @@
     if (done(s)) return "done";
     const i = M.where[s];
     if (i === undefined) return "out";
-    return issuesFor(s, i, M.where, M.tl[i]?.lvStart ?? 0).some(x => x.kind === "bad") ? "bad" : "plan";
+    return issuesFor(s, i, M.where, M.tl[i]?.lvStart ?? 0, M.tl[i], M.sched).some(x => x.kind === "bad") ? "bad" : "plan";
   }
   const ids = $derived(selectNodes({ scope: G.scope, focus: G.focus, tracked: S.tracked, planned: planned(), showDone: G.showDone }));
   const data = $derived.by(() => {
