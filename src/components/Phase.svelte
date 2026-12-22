@@ -16,15 +16,24 @@
   let editDates = $state(false);
 
   let phaseOver = $state(false);
+  // a phase with contracts shows them in a second column; ph.items keeps them all in one list
+  const pros = $derived(ph.items.filter(s => P[s].pro));
+  const cols = $derived(pros.length ? [{ id: "prj", name: "Projets", items: ph.items.filter(s => !P[s].pro) }, { id: "pro", name: "Expériences pro", items: pros }]
+    : [{ id: "all", items: ph.items }]);
+  let mark = $state(null); // card the dragged item goes next to: { slug, after }
   function dragOver(e) {
     if (ui.dragPhase !== null) { e.preventDefault(); phaseOver = ui.dragPhase !== i; return; }
     if (!ui.drag) return;
     e.preventDefault();
     const card = e.target.closest("[data-slug]");
     let idx = ph.items.length;
-    if (card) {
+    mark = null;
+    // next to a card of its own column, else at the end
+    if (card && (cols.length === 1 || !!P[card.dataset.slug].pro === !!P[ui.drag]?.pro)) {
       const r = card.getBoundingClientRect();
-      idx = ph.items.indexOf(card.dataset.slug) + (e.clientY > r.top + r.height / 2 ? 1 : 0); // one row per item
+      const after = e.clientY > r.top + r.height / 2; // one row per item
+      idx = ph.items.indexOf(card.dataset.slug) + (after ? 1 : 0);
+      mark = { slug: card.dataset.slug, after };
     }
     over = idx;
   }
@@ -39,12 +48,12 @@
       if (cur >= 0 && cur < idx) idx--;
       moveItem(s, i, idx);
     }
-    over = null;
+    over = null; mark = null;
     ui.drag = null;
   }
   const chargeCls = $derived(!info ? "" : info.charge > 1.05 ? "bad" : info.charge > 0.85 ? "warn" : "good");
   // weeks the phase moved past (or before) its planned end because of dates set by hand, delays or finished projects
-  const shift = $derived(info?.plannedTo ? Math.round((info.to - info.plannedTo) / (7 * 864e5)) : 0);
+  const shift = $derived(info?.plannedTo ? Math.round((info.workTo - info.plannedTo) / (7 * 864e5)) : 0);
 </script>
 
 <article class="phase" class:work={info?.work} class:full={info?.work?.full} class:phase-over={phaseOver} class:dragging={ui.dragPhase === i}
@@ -59,11 +68,11 @@
       onchange={e => { ph.name = e.target.value.trim(); renamePhases(); }}>
     {#if info?.work}<span class="pill pro" title="~{Math.round(info.capacity)} h/sem pour l’école">{rhythmTxt(info.work)}</span>{/if}
     <button type="button" class="dates mono" class:set={info.setFrom || info.setLen} aria-expanded={editDates}
-      title="Dates réelles de la phase (dates choisies, retards, projets terminés) · cliquer pour changer le début ou la fin"
-      onclick={() => (editDates = !editDates)}>{monthTxt(info.from)} → {monthTxt(info.to)}{#if shift > 0}&nbsp;<b class="late">+{shift} sem.</b>{:else if shift < 0}&nbsp;<b class="early">{shift} sem.</b>{/if} <span aria-hidden="true">{editDates ? "▴" : "✎"}</span></button>
-    <label class="weeks" title="Durée de la phase. Vide = calculée automatiquement.">
+      title="Du premier début à la dernière fin de ce que contient la phase, expériences pro comprises · cliquer pour changer le début ou la fin"
+      onclick={() => (editDates = !editDates)}>{monthTxt(info.from)} → {monthTxt(info.lastDay)}{#if shift > 0}&nbsp;<b class="late">+{shift} sem.</b>{:else if shift < 0}&nbsp;<b class="early">{shift} sem.</b>{/if} <span aria-hidden="true">{editDates ? "▴" : "✎"}</span></button>
+    <label class="weeks" title="{pros.length ? "Durée des projets de la phase (les expériences pro ont la leur)" : "Durée de la phase"}. Vide = calculée automatiquement.">
       <input type="number" min="1" max="200" placeholder={info.auto} value={ph.weeks ?? (ph.days ? Math.round(ph.days / 7) : "")}
-        onchange={e => { ph.weeks = Number(e.target.value) > 0 ? Number(e.target.value) : null; delete ph.days; }}> sem.
+        onchange={e => { ph.weeks = Number(e.target.value) > 0 ? Number(e.target.value) : null; delete ph.days; }}> sem.{pros.length && !info.onlyPro ? " projets" : ""}
     </label>
     <span class="order">
       <button type="button" class="icon-btn" disabled={i === 0} aria-label="Monter la phase" title="Monter la phase" onclick={() => movePhase(i, i - 1)}>↑</button>
@@ -92,22 +101,31 @@
     <ul class="advice">{#each info.advice as a}<li>{a}</li>{/each}</ul>
   {/if}
 
-  <div class="drop" class:over={over !== null} ondragover={dragOver} ondrop={drop} role="list"
-    ondragleave={e => { if (!e.currentTarget.contains(e.relatedTarget)) over = null; }}>
-    {#each ph.items as slug, j (slug)}
-      <div animate:flip={{ duration: 220 }} in:scale={{ start: 0.96, duration: 180 }} class="slot" class:before={over === j}>
-        <PlanItem {slug} {i} lvStart={info.lvStart} />
-      </div>
-    {:else}
-      <p class="empty">Glisse des projets ici</p>
-    {/each}
+  <div class="drop" class:over={over !== null} ondragover={dragOver} ondrop={drop} role="group" aria-label="Contenu de {ph.name}"
+    ondragleave={e => { if (!e.currentTarget.contains(e.relatedTarget)) { over = null; mark = null; } }}>
+    <div class="cols" class:two={cols.length > 1}>
+      {#each cols as c (c.id)}
+        <div class="col" role="list" aria-label={c.name}>
+          {#if c.name}<h4>{c.name}</h4>{/if}
+          {#each c.items as slug (slug)}
+            <div animate:flip={{ duration: 220 }} in:scale={{ start: 0.96, duration: 180 }} class="slot" class:before={mark?.slug === slug && !mark.after} class:after={mark?.slug === slug && mark.after}>
+              <PlanItem {slug} {i} lvStart={info.lvStart} />
+            </div>
+          {:else}
+            <p class="empty">Glisse des projets ici</p>
+          {/each}
+        </div>
+      {/each}
+    </div>
   </div>
 </article>
 
 <style>
-  .phase { background: color-mix(in srgb, var(--surface) 55%, var(--bg)); border: 1px solid var(--line); border-radius: var(--r); display: grid; gap: 10px; padding: 14px 16px 16px }
-  .del, .order { opacity: 0; transition: opacity .15s }
-  .order { display: inline-flex; gap: 2px }
+  .phase { position: relative; background: color-mix(in srgb, var(--surface) 55%, var(--bg)); border: 1px solid var(--line); border-radius: var(--r); display: grid; gap: 10px; padding: 14px 16px 16px }
+  /* on the top edge, over the border: they take no room in the header */
+  .del, .order { position: absolute; top: -13px; z-index: 2; opacity: 0; transition: opacity .15s; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow) }
+  .del { right: 14px }
+  .order { right: 50px; display: inline-flex; gap: 2px }
   .order button:disabled { opacity: .3; cursor: default }
   .phase:hover .del, .del:focus-visible, .phase:hover .order, .order:focus-within { opacity: 1 }
   @media (hover: none) { .del, .order { opacity: 1 } }
@@ -118,6 +136,7 @@
   .phase.work { background: linear-gradient(var(--pro-bg), var(--surface) 120px); border-color: color-mix(in srgb, var(--pro) 22%, var(--line)) }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px }
   .name { font: 650 16px var(--f-display); border: 1px solid transparent; background: transparent; padding: 2px 6px; margin-left: -6px; border-radius: 8px; width: 16ch; min-width: 0 }
+  @supports (field-sizing: content) { .name { field-sizing: content; width: auto; min-width: 5ch; max-width: 26ch } }
   .name:hover, .name:focus { border-color: var(--line); background: var(--surface) }
   .dates { font-size: 12px; color: var(--muted); margin-left: auto }
   button.dates { border: 0; background: none; padding: 2px 6px; border-radius: 6px; color: inherit; font-size: inherit }
@@ -141,11 +160,17 @@
   .alumni li { color: var(--warn); background: var(--warn-bg); border-radius: var(--r-sm); padding: 4px 10px }
   .alumni li.ok { color: var(--good); background: var(--good-bg) }
   .advice { margin: 0; padding: 2px 0 2px 26px; border-left: 2px solid color-mix(in srgb, var(--pro) 45%, transparent); font-size: 12.5px; color: var(--muted); display: grid; gap: 3px }
-  /* one column: each project is a row */
-  .drop { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-height: 64px; padding: 6px; margin: 0 -6px -6px;
+  /* each project is a row; contracts, when there are some, get a column of their own */
+  .drop { container-type: inline-size; min-height: 64px; padding: 6px; margin: 0 -6px -6px;
     border-radius: var(--r-sm); border: 1.5px dashed transparent; transition: background .2s, border-color .2s }
   .drop.over { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent-soft) 50%, transparent) }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px }
+  @container (min-width: 540px) { .cols.two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) } }
+  .col { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; min-height: 52px }
+  .col h4 { margin: 0; font: 500 11.5px var(--f-body); color: var(--muted) }
   .slot { position: relative; min-width: 0 }
-  .slot.before::before { content: ""; position: absolute; top: -5px; left: 6px; right: 6px; height: 3px; border-radius: 3px; background: var(--accent) }
-  .empty { grid-column: 1 / -1; margin: 0; align-self: center; text-align: center; color: var(--faint); font-size: 13px }
+  .slot.before::before, .slot.after::after { content: ""; position: absolute; left: 6px; right: 6px; height: 3px; border-radius: 3px; background: var(--accent); z-index: 1 }
+  .slot.before::before { top: -5px }
+  .slot.after::after { bottom: -5px }
+  .empty { margin: 0; align-self: center; text-align: center; color: var(--faint); font-size: 13px; padding: 14px 0 }
 </style>

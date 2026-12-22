@@ -162,6 +162,12 @@
     const projects = pack(vis.filter(e => e.kind === "project"));
     const laneOf = Object.fromEntries(projects.flatMap((l, i) => l.map(e => [e.slug, i])));
     const phases = show.phase ? M.tl.filter(t => !t.onlyPro && t.to >= tFrom && t.from < tTo).map(t => ({ t, e: all.find(e => e.id === `ph-${t.i}`) })) : [];
+    // a phase with a long contract runs over the next ones: another row (a few days of evaluations don't count)
+    const phaseLanes = [];
+    for (const p of phases) {
+      const l = phaseLanes.find(l => +l.at(-1).t.to - 21 * 864e5 <= +p.t.from);
+      if (l) l.push(p); else phaseLanes.push([p]);
+    }
     const ticks = [];
     for (let d = new Date(tFrom); d < tTo; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
       const m = d.getMonth();
@@ -170,7 +176,7 @@
         label: long ? (m === 0 ? String(d.getFullYear()) : first && m <= 9 ? monthYear(d) : "")
           : rel && (m === 0 || first) ? d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }) : d.toLocaleDateString("fr-FR", { month: "short" }) });
     }
-    return { projects, laneOf, phases, ticks, pros: pack(vis.filter(e => e.kind === "pro")), jobs: pack(vis.filter(e => e.kind === "job")),
+    return { projects, laneOf, phases: phaseLanes, ticks, pros: pack(vis.filter(e => e.kind === "pro")), jobs: pack(vis.filter(e => e.kind === "job")),
       submits: vis.filter(e => e.kind === "submit"), alumni: vis.filter(e => e.kind === "level" || e.kind === "gap" || e.kind === "limit") };
   });
   const workOn = x => x.spans.find(e => e.kind === "project" && !inEvals(e, x.d)); // the project being worked on that day
@@ -291,18 +297,18 @@
             {#each line.ticks as k}<span class="tick" class:yr={k.year} style="left:{k.x}%">{k.label}</span>{/each}
           </div>
         </div>
-        {#if line.phases.length}
-          <div class="row"><span class="lab">Phases</span>
+        {#each line.phases as lane, li}
+          <div class="row"><span class="lab">{li ? "" : "Phases"}</span>
             <div class="track">
-              {#each line.phases as { t, e }}
+              {#each lane as { t, e } (t.i)}
                 <button type="button" class="bar ph" class:sel={sel?.id === e?.id} style="left:{pct(t.from)}%; width:{Math.max(0.15, pct(t.to) - pct(t.from))}%; --c:{PALETTE[t.i % PALETTE.length]}"
-                  title="{S.phases[t.i].name} · {dayTxt(t.from)} → {dayTxt(t.to)} · glisser pour déplacer, tirer le bord droit pour la durée"
+                  title="{S.phases[t.i].name} · {dayTxt(t.from)} → {dayTxt(t.lastDay)} · glisser pour déplacer, tirer le bord droit pour la durée"
                   onpointerdown={pe => e && startDrag(pe, e, "move")} onclick={() => e && choose(e)}>{S.phases[t.i].name}<span class="grip-end" role="presentation"
                   onpointerdown={pe => { pe.stopPropagation(); e && startDrag(pe, e, "end"); }}></span></button>
               {/each}
             </div>
           </div>
-        {/if}
+        {/each}
         {#each line.projects as lane, li}
           <div class="row"><span class="lab">{li ? "" : "Projets"}</span>
             <div class="track">
@@ -449,7 +455,7 @@
         <h4>Phases</h4>
         {#each M.tl.filter(t => !t.onlyPro) as t}
           <p><span class="sw" style="background:{PALETTE[t.i % PALETTE.length]}"></span>{S.phases[t.i].name}
-            <span class="muted mono">{dayTxt(t.from)} → {dayTxt(t.to)}</span></p>
+            <span class="muted mono">{dayTxt(t.from)} → {dayTxt(t.lastDay)}</span></p>
         {/each}
         <p><span class="sw evs" style="--c:var(--muted)"></span>évals (plein : réalisation)</p>
         <p class="note">↗ rendu estimé (passage en évals) · ◆ échéance d’alumnisation · ⚠ échéance à risque. Vue année : souligné en pointillés = évals en cours, point bleu = rendu, vert = échéance tenue, rouge = à risque.</p>

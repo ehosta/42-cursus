@@ -189,11 +189,15 @@ function layout(comp, known) {
     // the last of them is validated. The next phase starts from the last turn-in, during those evaluations.
     const sched = placePhase(i, start0, factor, contracts, own, comp, pend);
     const ends = sched.filter(e => e.kind === "project").map(e => +e.end);
+    // The work: what the phases follow each other by. The dates shown (first, last) wrap everything filed in the phase,
+    // contracts included (but not the end of a job without one), so phases can overlap.
     const from = new Date(onlyPro ? Math.min(...own.map(c => c.start)) : start0);
     const to = new Date(onlyPro ? Math.max(...own.map(endOf)) : ends.length ? Math.max(start0, ...ends) : plannedTo);
     const estFrom = new Date(cursor), clamped = !!fixed && +fixed < cursor;
     if (!onlyPro) cursor = ends.length ? Math.max(start0, ...sched.filter(e => e.kind === "project").map(e => +e.submit)) : +to;
-    const during = overlapping(+from, +to, contracts);
+    const first = new Date(sched.length ? Math.min(...sched.map(e => +e.start)) : +from);
+    const lastEnd = new Date(sched.length ? Math.max(...sched.map(e => +e.end)) : +to);
+    const during = overlapping(+from, +to, contracts).filter(c => Math.min(c.end, +to) - Math.max(c.start, +from) >= DAY || onlyPro);
     const work = workOf(during);
     const capacity = avgCap(+from, +to, contracts, t.hpw);
     const groups = projects.filter(s => isGroup(P[s]));
@@ -240,7 +244,7 @@ function layout(comp, known) {
     if (charge > 1.05 && Number.isFinite(charge)) advice.push(`Surcharge : il faudrait ~${Math.ceil(need)} semaines pour tout finir. Allonge la phase ou retire un projet.`);
     if (!Number.isFinite(charge)) advice.push(`Aucune heure dispo dans cette phase : déplace les projets.`);
 
-    return { i, work, during, onlyPro, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from, to, plannedTo: new Date(onlyPro ? +to : plannedTo), sched, estFrom, setFrom: !!fixed, clamped, setLen: !!(ph.days || ph.weeks), groups, points, have, toEarn, advice };
+    return { i, work, during, onlyPro, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from: first, to: lastEnd, lastDay: dayOf(new Date(Math.max(+first, +lastEnd - 1))), workFrom: from, workTo: to, plannedTo: new Date(onlyPro ? +to : plannedTo), sched, estFrom, setFrom: !!fixed, clamped, setLen: !!(ph.days || ph.weeks), groups, points, have, toEarn, advice };
   });
   // Contracts without an end date (jobs) run to the end of the parcours, two years from now at least.
   const finite = tl.flatMap(t => t.sched.filter(e => !e.open).map(e => +e.end));
@@ -265,6 +269,12 @@ function layout(comp, known) {
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fromIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T00:00:00`) : null);
+// First start and last end of the parcours, jobs outside the RNCP left out (they can go on for years).
+export function planSpan(tl) {
+  const es = tl.flatMap(t => t.sched).filter(e => !e.job);
+  return es.length ? { from: new Date(Math.min(...es.map(e => +e.start))), to: new Date(Math.max(...es.map(e => +e.end))) }
+    : { from: tl[0]?.workFrom ?? null, to: tl.at(-1)?.workFrom ?? null };
+}
 export const schedule = tl => tl.flatMap(t => t.sched);
 // Items of phase i from `from` (ms): projects one after the other at the hours available, times `factor` (the phase's
 // planned length over the time the work needs); contracts at their own dates.

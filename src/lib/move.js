@@ -13,7 +13,7 @@ const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 // Phase whose dates cover `d` (the first or last one outside the parcours), in `layout` ([{ from, to }], by default
 // the current one; a drag passes the layout from before it started, as the phases stretch while dragging).
-export const layoutNow = () => M.tl.map(t => ({ from: +day(t.from), to: +t.to }));
+export const layoutNow = () => M.tl.map(t => ({ from: +day(t.workFrom), to: +t.workTo }));
 export const startsNow = () => Object.fromEntries(M.sched.map(e => [e.slug, +e.start]));
 function phaseAt(d, layout = layoutNow()) {
   const i = layout.findLastIndex(t => +d >= t.from && +d < t.to); // the last evaluations of a phase overlap the next one
@@ -78,8 +78,8 @@ export function movePhaseDates(i, orig, days) {
 }
 // What a phase move starts from (to apply moves relative to it while dragging).
 export const phaseOrig = i => ({
-  fromIso: isoDay(M.tl[i].from),
-  days: Math.max(1, Math.round((M.tl[i].plannedTo - M.tl[i].from) / DAY)),
+  fromIso: isoDay(M.tl[i].workFrom),
+  days: Math.max(1, Math.round((M.tl[i].plannedTo - M.tl[i].workFrom) / DAY)),
   items: Object.fromEntries(S.phases[i].items.filter(s => S.prog[s]).map(s => [s, { ...S.prog[s] }])),
 });
 export const setPhaseDays = (i, days) => patchPhase(i, { days: Math.max(1, Math.round(days)), weeks: null });

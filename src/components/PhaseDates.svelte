@@ -3,6 +3,7 @@
   // phase with its fixed-date projects; the end sets the planned length (projects late past it still push it).
   import { S } from "../lib/state.svelte.js";
   import { M } from "../lib/model.svelte.js";
+  import { nameOf } from "../lib/catalog.js";
   import { isoDay } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
   import { fromIso, patchPhase, movePhaseDates, phaseOrig, setPhaseDays } from "../lib/move.js";
@@ -10,19 +11,21 @@
   let { i, compact = false } = $props();
   const t = $derived(M.tl[i]);
   const ph = $derived(S.phases[i]);
+  // the contract that ends the phase, after its projects
+  const lastPro = $derived(t?.sched.find(e => e.kind === "pro" && !e.open && +e.end === +t.to));
   const DAY = 864e5;
   const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const lastIncl = d => day(new Date(+d - 1));
   const days = (a, b) => Math.round((day(b) - day(a)) / DAY);
 
   function setFrom(v) {
-    if (!v || v === isoDay(t.estFrom)) { movePhaseDates(i, phaseOrig(i), days(t.from, t.estFrom)); patchPhase(i, { from: null }); return; }
+    if (!v || v === isoDay(t.estFrom)) { movePhaseDates(i, phaseOrig(i), days(t.workFrom, t.estFrom)); patchPhase(i, { from: null }); return; }
     movePhaseDates(i, phaseOrig(i), days(t.from, fromIso(v)));
   }
   function setEnd(v) {
     const d = fromIso(v);
     if (!d) return;
-    setPhaseDays(i, Math.max(1, days(t.from, d) + 1));
+    setPhaseDays(i, Math.max(1, days(t.workFrom, d) + 1));
   }
 </script>
 
@@ -35,12 +38,13 @@
       {:else if t.setFrom}sans date choisie : {dayTxt(t.estFrom)}, dès le dernier rendu de la phase précédente
       {:else}dès le dernier rendu de la phase précédente{/if}
       {#if t.setFrom}<button type="button" class="reset" onclick={() => setFrom("")}>remettre</button>{/if}</p>
-    <label><span>Fin prévue</span>
-      <input type="date" min={isoDay(t.from)} value={isoDay(lastIncl(t.plannedTo))} onchange={e => setEnd(e.target.value)}></label>
+    {#if !t.onlyPro}<label><span>{lastPro ? "Fin des projets" : "Fin prévue"}</span>
+      <input type="date" min={isoDay(t.workFrom)} value={isoDay(lastIncl(t.plannedTo))} onchange={e => setEnd(e.target.value)}></label>
     <p class="est">
-      {Math.round((t.plannedTo - t.from) / (7 * DAY))} sem.{t.setLen ? "" : " (d’après tes heures)"}
-      {#if +t.to > +t.plannedTo + DAY} · <b class="bad">retards : fin réelle le {dayTxt(lastIncl(t.to))}</b>{/if}
-      {#if t.setLen}<button type="button" class="reset" onclick={() => patchPhase(i, { days: null, weeks: null })}>durée auto</button>{/if}</p>
+      {Math.round((t.plannedTo - t.workFrom) / (7 * DAY))} sem.{t.setLen ? "" : " (d’après tes heures)"}
+      {#if +t.workTo > +t.plannedTo + DAY} · <b class="bad">retards : fin réelle le {dayTxt(lastIncl(t.workTo))}</b>{/if}
+      {#if t.setLen}<button type="button" class="reset" onclick={() => patchPhase(i, { days: null, weeks: null })}>durée auto</button>{/if}</p>{/if}
+    {#if lastPro}<p class="est">La phase va jusqu’au {dayTxt(lastIncl(t.to))}, fin de {nameOf(lastPro.slug)}.</p>{/if}
   </div>
 {/if}
 

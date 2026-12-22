@@ -2,7 +2,7 @@
 // validated often enough, does the parcours fit in the 54 months.
 import { P, lvOf } from "./catalog.js";
 import { S, ALUMNI_DEFAULT, curXp } from "./state.svelte.js";
-import { gainOf } from "./rules.js";
+import { gainOf, planSpan } from "./rules.js";
 import { RULES, parseDay, addDays, levelCalendar, xpDeadline } from "./alumnization.js";
 
 export const dayTxt = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
@@ -23,7 +23,7 @@ export function alumni(tl, baseLevel, sched) {
   const events = sched.filter(e => !e.open && !P[e.slug].job).map(e => ({ s: e.slug, d: lastDay(e), xp: gainOf(e.slug), pro: e.kind === "pro" })).sort((a, b) => a.d - b.d);
   const levelAt = d => lvOf(curXp() + events.reduce((a, e) => a + (e.d <= d ? e.xp : 0), 0));
   const contracts = sched.filter(e => e.kind === "pro" && !e.job).map(e => ({ start: day(e.start), end: lastDay(e) }));
-  const planEnd = new Date(Math.max(+cc, ...tl.map(t => +t.to - 1)));
+  const planEnd = new Date(Math.max(+cc, +(planSpan(tl).to ?? 0) - 1));
 
   // the level held on January 1st, 2027: given by hand, or projected
   const levelRef = A.level === null || A.level === "" ? levelAt(parseDay(RULES.launch)) : Number(A.level) || 0;
@@ -56,9 +56,9 @@ export const alumniAlerts = al => (!al || al.missing ? 0 : al.deadlines.filter(d
 export function alumniAdvice(al, t, nameOf) {
   if (!al || al.missing) return [];
   const out = [];
-  for (const d of al.deadlines) if (d.date >= t.from && d.date < t.to)
+  for (const d of al.deadlines) if (d.date >= t.workFrom && d.date < t.workTo)
     out.push({ ok: d.ok, text: `Alumnisation : niveau ${d.target} avant le ${dayTxt(d.date)} (projeté ${d.lv.toFixed(2)})${d.ok ? "" : " : valide des projets plus tôt ou prévois des évals bonus"}.` });
-  for (const g of al.gaps) if (g.limit >= t.from && g.limit < t.to)
+  for (const g of al.gaps) if (g.limit >= t.workFrom && g.limit < t.workTo)
     out.push({ ok: false, text: `Règle des 8 mois : aucun projet validé entre le ${dayTxt(g.from)} et le ${dayTxt(g.limit)}. Valide un projet plus tôt (prochain : ${nameOf(g.s)}).` });
   return out;
 }
