@@ -15,13 +15,13 @@ export const TOURS = [
   { id: "build", icon: "🧱", title: "Construire son parcours", time: "2 min", desc: "Chercher, ajouter, déplacer et comprendre les alertes.", steps: [
     { page: "plan", sel: ".catalog input[type=search]", title: "Chercher un projet", text: "Par nom ou par techno : « docker », « web », « kfs »…", ask: "Tape quelques lettres.", ok: b => S.q && S.q !== b.q },
     { page: "plan", sel: ".catalog .list", title: "Ajouter un projet", text: "Glisse une carte dans une phase, ou clique sur + pour l’envoyer dans la dernière. Le ✓ sert aux projets que tu as déjà validés.", ask: "Ajoute un projet à ton parcours.", ok: b => planned().length > b.count },
-    { page: "plan", sel: ".item", title: "Une ligne par projet", text: "À gauche le nom, les heures et la note visée. À droite l’avancement et les dates. Survole la ligne pour la changer de phase ou la retirer." },
-    { page: "plan", sel: ".item .prog", title: "L’avancement", text: "« En cours », « plus que les évals », « terminé » : seules les heures restantes comptent. « diff. » ajuste la durée si le projet te paraît plus dur (×1,5) ou plus facile (×0,75)." },
+    { page: "plan", sel: ".item", title: "Une ligne par projet", text: "À gauche le nom, les heures et la note visée. À droite l’avancement et les dates. Survole la ligne pour la changer de phase ou la retirer.", none: "Ton parcours est vide pour l’instant. Ajoute un projet depuis le catalogue, puis relance cette visite." },
+    { page: "plan", sel: ".item .prog", title: "L’avancement", text: "« En cours », « plus que les évals », « terminé » : seules les heures restantes comptent. « diff. » ajuste la durée si le projet te paraît plus dur (×1,5) ou plus facile (×0,75).", none: "Ton parcours est vide pour l’instant. Ajoute un projet depuis le catalogue, puis relance cette visite." },
     { page: "plan", sel: ".issues", title: "Les alertes", text: "En rouge, ce qui bloque : un prérequis manquant ou un niveau trop bas. En orange, ce qui mérite un coup d’œil. « ajouter avant » place le prérequis pour toi.", none: "Aucune alerte sur ton parcours en ce moment : elles apparaîtraient sous la ligne du projet." },
-    { page: "plan", sel: ".charge", title: "La charge", text: "Les heures à faire comparées aux heures disponibles. Au-dessus de 100 %, la phase est trop courte : allonge-la ou retire un projet." },
+    { page: "plan", sel: ".charge", title: "La charge", text: "Les heures à faire comparées aux heures disponibles. Au-dessus de 100 %, la phase est trop courte : allonge-la ou retire un projet.", none: "Ton parcours est vide pour l’instant. Ajoute un projet depuis le catalogue, puis relance cette visite." },
   ] },
   { id: "dates", icon: "🗓️", title: "Dates et calendrier", time: "2 min", desc: "Changer une date, lire les barres, exporter.", steps: [
-    { page: "plan", sel: ".item .when", title: "Changer une date", text: "Les dates sont estimées d’après tes heures. Clique dessus pour en imposer une ; « remettre » revient à l’estimation.", ask: "Ouvre l’éditeur de dates.", ok: () => !!document.querySelector(".item .dates") },
+    { page: "plan", sel: ".item .when", title: "Changer une date", text: "Les dates sont estimées d’après tes heures. Clique dessus pour en imposer une ; « remettre » revient à l’estimation.", none: "Ton parcours est vide pour l’instant. Ajoute un projet depuis le catalogue, puis relance cette visite.", ask: "Ouvre l’éditeur de dates.", ok: () => !!document.querySelector(".item .dates") },
     { page: "calendar", sel: ".cal-page .body > :first-child", title: "Lire les barres", text: "Partie pleine : tu travailles sur le projet. Partie en pointillés : il est rendu et passe ses évals, pendant que le suivant commence." },
     { page: "calendar", sel: ".cal-page .body > :first-child", title: "Tout se déplace", text: "Glisse une barre pour changer le début, tire son bord droit pour changer la fin. La suite se recale toute seule." },
     { page: "calendar", sel: ".toolbar > .seg", title: "Six vues", text: "« Jusqu’à la fin » montre tout le parcours d’un coup, « Agenda » le liste jour par jour.", ask: "Change de vue.", ok: b => S.cal.view !== b.view },
@@ -43,7 +43,7 @@ export const TOURS = [
     { page: "help", sel: "#alumnisation", title: "Essaie avec d’autres dates", text: "Cette démo applique les règles officielles à des valeurs que tu choisis, sans toucher à ton parcours." },
   ] },
   { id: "save", icon: "💾", title: "Sauvegarder et comparer", time: "30 s", desc: "Plusieurs versions, export et partage.", steps: [
-    { page: "plan", sel: ".center .head .tools", title: "Partir d’un scénario", text: "Des parcours tout prêts à adapter. Le tien est d’abord copié dans Sauvegardes." },
+    { page: "plan", sel: ".center .head .tools", title: "Repartir d’un parcours vide", text: "« Vider » retire tous les projets. Ton parcours est d’abord copié dans Sauvegardes." },
     { page: "plan", sel: "[data-tour=library]", title: "Sauvegardes", text: "Tout s’enregistre tout seul dans ce navigateur. Ici, tu gardes plusieurs versions et tu exportes en .json pour changer d’ordinateur ou partager.", ask: "Ouvre les sauvegardes.", ok: () => ui.dialog === "library" },
   ] },
 ];

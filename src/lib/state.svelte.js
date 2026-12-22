@@ -1,6 +1,5 @@
 // App state (Svelte 5 runes) + persistence in localStorage + saved parcours library.
 import { P, ME, FETCHED, TITLES, done, xpOf, useValidated, intraValidated, maxMark, isJobSlug, registerJob } from "./catalog.js";
-import presets from "../data/presets.json";
 
 const KEY = "atelier-parcours-v2";
 const OLD_KEY = "atelier-parcours-v1";
@@ -88,23 +87,6 @@ function cleanPhases(phases) {
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
-// Split a phase whose items depend on each other into consecutive phases (a prerequisite must be validated before).
-function splitByDeps(ph) {
-  const inPh = new Set(ph.items);
-  const depth = {};
-  const d = s => depth[s] ??= Math.max(-1, ...[...P[s].all, ...(P[s].any || []).flatMap(g => g.of)].filter(r => inPh.has(r) && r !== s).map(d)) + 1;
-  ph.items.forEach(d);
-  const n = Math.max(0, ...Object.values(depth)) + 1;
-  if (n === 1) return [ph];
-  return Array.from({ length: n }, (_, k) => ({ name: k ? "" : ph.name, items: ph.items.filter(s => depth[s] === k) }));
-}
-
-export function fromPreset(pr) {
-  const phases = cleanPhases(pr.phases).flatMap(splitByDeps).map(ph => ({ ...ph, id: uid(), name: /^Phase \d+$/.test(ph.name) ? "" : ph.name }));
-  phases.forEach((ph, i) => { if (!ph.name) ph.name = `Phase ${i + 1}`; });
-  return { name: `${pr.name} (${pr.variant})`, phases, marks: {}, pro: {}, prog: {} };
-}
-
 // A blank profile: no level, nothing validated, no title aimed at, an empty parcours.
 const blank = () => ({
   name: "Mon parcours",
@@ -119,7 +101,7 @@ const blank = () => ({
 });
 
 function initial() {
-  const base = { ...blank(), ...fromPreset(presets[0]) };
+  const base = blank();
   useValidated(() => base);
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY) || "null"); } catch { /* private mode */ }
@@ -330,5 +312,3 @@ export function backupCurrent() {
   library.items = [data, ...library.items.filter(x => x.name !== name)];
   writeLib();
 }
-
-export { presets };

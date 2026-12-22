@@ -38,7 +38,6 @@ npm run sync:evals          # remesure la tension des évaluations sur ton campu
 src/
   data/catalog.json    projets intra, titres RNCP, mesures de bonus et d’évaluations (anonyme)
   data/me.local.json   ton profil intra (local, ignoré par git)
-  data/presets.json    scénarios de départ
   lib/catalog.js       chargement du catalogue, projets masqués, bonus, tension des évaluations, table des niveaux
   lib/state.svelte.js  état ($state), sauvegarde locale et migrations, bibliothèque de parcours, import/export
   lib/rules.js         calculs : XP, chronologie et charge, points de correction, prérequis, titres RNCP

@@ -1,25 +1,17 @@
 <script>
   import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
-  import { S, newPhase, renamePhases, presets, fromPreset, backupCurrent } from "../lib/state.svelte.js";
+  import { S, newPhase, renamePhases, backupCurrent } from "../lib/state.svelte.js";
   import { toast } from "../lib/model.svelte.js";
   import Phase from "./Phase.svelte";
 
-  let preset = $state("");
-  function loadPreset() {
-    const pr = presets.find(p => p.id === preset);
-    if (!pr) return;
-    backupCurrent();
-    Object.assign(S, fromPreset(pr));
-    preset = "";
-    toast(`Scénario chargé · l’ancien parcours est dans Sauvegardes`);
-  }
   function clear() {
     backupCurrent();
     S.phases = [newPhase(), newPhase()];
     S.name = "Nouveau parcours";
     S.marks = {}; S.pro = {}; S.prog = {};
     renamePhases();
+    toast("Parcours vidé · l’ancien est dans Sauvegardes");
   }
 </script>
 
@@ -29,10 +21,6 @@
     <p class="note">Glisse les projets du catalogue dans une phase · l’ordre des phases compte pour les prérequis</p>
   </div>
   <div class="tools">
-    <select bind:value={preset} onchange={loadPreset} aria-label="Partir d’un scénario">
-      <option value="">Partir d’un scénario…</option>
-      {#each presets as p}<option value={p.id}>{p.name} · {p.variant}</option>{/each}
-    </select>
     <button type="button" class="btn ghost small" onclick={clear}>Vider</button>
   </div>
 </div>
@@ -49,7 +37,6 @@
   .title { display: grid; gap: 2px; min-width: 0 }
   h2 { font-size: 22px }
   .tools { display: flex; gap: 6px; align-items: center }
-  .tools select { font-size: 13px; max-width: 230px }
   .phases { display: grid; gap: 16px }
   .phases > div { min-width: 0 }
   .add-phase { border: 1.5px dashed var(--line); background: none; color: var(--muted); border-radius: var(--r); padding: 14px; font-size: 13.5px; font-weight: 500;

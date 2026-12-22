@@ -42,7 +42,7 @@
       <div title="{fmt(totals.projH)} h de projets + {fmt(totals.evalH)} h d’évaluations"><b class="mono">{fmt(totals.projH + totals.evalH)}</b><span>heures</span></div>
     </div>
     {#if totals.over}<p class="warnline">⚠ {totals.over} phase{totals.over > 1 ? "s" : ""} en surcharge</p>{/if}
-    {#if !M.pro.ok}<p class="warnline" title="Il faut 2 expériences pro (la 2ᵉ après la 1ʳᵉ), ou une expérience puis une alternance.">⚠ {M.pro.warn || "Expérience pro à placer"}</p>
+    {#if plan.length && !M.pro.ok}<p class="warnline" title="Il faut 2 expériences pro (la 2ᵉ après la 1ʳᵉ), ou une expérience puis une alternance.">⚠ {M.pro.warn || "Expérience pro à placer"}</p>
     {:else if M.pro.warn}<p class="warnline">⚠ {M.pro.warn}</p>{/if}
   </div>
 

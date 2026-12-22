@@ -1,7 +1,7 @@
 // FAQ of the help page. `tour`: [tour id, step] shown by « Montre-moi »; `tab`: settings tab to open.
 export const FAQ = [
   ["Bien démarrer", [
-    { q: "Par où commencer ?", a: ["Ouvre Réglages → Mon profil et indique ton niveau et la date de validation de ton tronc commun. Règle ensuite tes heures par semaine dans Mon temps.", "Pars d’un scénario tout prêt ou d’un parcours vide, puis ajoute des projets depuis le catalogue."], tab: "profile" },
+    { q: "Par où commencer ?", a: ["Ouvre Réglages → Mon profil et indique ton niveau et la date de validation de ton tronc commun. Règle ensuite tes heures par semaine dans Mon temps.", "Ajoute ensuite des projets depuis le catalogue : le parcours est vide au départ."], tab: "profile" },
     { q: "Je n’ai pas fini le tronc commun, l’app me sert quand même ?", a: ["Oui. Laisse « Tronc commun » sur « Pas encore validé » : ses projets restent dans le catalogue et tu peux les planifier.", "Si ft_transcendence est dans ton parcours, l’app estime la date de fin du tronc commun, donc tes échéances d’alumnisation."], tab: "profile" },
     { q: "Comment indiquer ce que j’ai déjà validé ?", a: ["Clique sur ✓ sur la carte du projet, dans le catalogue. Il compte alors pour tes titres et tes prérequis. Il n’ajoute pas d’XP au niveau que tu as saisi, puisque ton niveau actuel le contient déjà."], tour: ["build", 1] },
     { q: "Est-ce un outil officiel du 42 ?", a: ["Non. Les projets, l’XP et les durées viennent de l’intra à une date donnée (affichée en bas du Bilan) et ont pu changer depuis. Pour une décision importante, vérifie sur l’intra ou avec ton campus."] },
@@ -11,7 +11,7 @@ export const FAQ = [
     { q: "Puis-je commencer un projet avant d’avoir validé son prérequis ?", a: ["Oui. Un prérequis fixe seulement l’ordre des rendus. L’app te prévient si un projet serait rendu avant son prérequis."], tour: ["build", 4] },
     { q: "Pourquoi une ligne est rouge ou orange ?", a: ["Rouge : quelque chose bloque (prérequis absent, niveau trop bas, contrats incompatibles). Orange : à surveiller (projet de groupe pendant un temps plein, évaluateurs rares…). Le motif est écrit sous la ligne."], tour: ["build", 4] },
     { q: "Le projet va me prendre plus de temps que prévu, comment faire ?", a: ["Monte le « diff. » de sa ligne : ×1,5 ajoute la moitié du temps en plus. Tu peux aussi choisir sa date de fin directement."], tour: ["build", 3] },
-    { q: "« Vider » ou charger un scénario efface-t-il mon travail ?", a: ["Une copie part d’abord dans Sauvegardes, sous « Sauvegarde auto ». Il n’y en a qu’une à la fois : enregistre ton parcours sous un nom si tu y tiens."], tour: ["save", 0] },
+    { q: "« Vider » efface-t-il mon travail ?", a: ["Une copie part d’abord dans Sauvegardes, sous « Sauvegarde auto ». Il n’y en a qu’une à la fois : enregistre ton parcours sous un nom si tu y tiens."], tour: ["save", 0] },
   ]],
   ["Dates et calendrier", [
     { q: "D’où viennent les dates ?", a: ["Des heures du projet divisées par tes heures disponibles, jour par jour. Pendant un contrat, ce sont les heures que ce contrat te laisse."], tab: "time" },
