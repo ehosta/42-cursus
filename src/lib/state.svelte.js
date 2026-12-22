@@ -73,9 +73,11 @@ function rushOf(d) {
   return { now: pctOrNull(d.validated?.[RUSH_SLUG]), goal: hadRush(d) ? pctOrNull(d.marks?.[RUSH_SLUG] ?? d.mark ?? 100) : null };
 }
 // XP still to earn: only the gap between the two marks (the XP of the current one is already in your level)
-export const rushGain = () => (S.rush.goal === null ? 0 : Math.max(0, S.rush.goal - (S.rush.now ?? 0)) * RUSH.xp / 100);
+export const rushGain = (r = S.rush) => (r?.goal == null ? 0 : Math.max(0, r.goal - (r.now ?? 0)) * RUSH.xp / 100);
 
-// Fields that make up one "parcours" (what is saved, exported and imported).
+// Fields that make up one "parcours" (what is saved, exported and imported), plus the mark aimed at in the Rushes.
+// The profile (who you are: level, validated projects, alumnization dates…) only goes in a full backup.
+const PROFILE_FIELDS = ["level", "validated", "coreDone", "alumni", "rush", "fav"];
 const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "goal", "mark", "dbl", "tracked", "time"];
 // RNCP goal: title id and the date wanted (YYYY-MM-DD), see goal.js
 const NO_GOAL = () => ({ title: "", end: "" });
@@ -275,14 +277,22 @@ export function snapshotPlan() {
   const snap = $state.snapshot(S);
   const out = { app: "atelier-parcours", v: 2, saved: new Date().toISOString() };
   for (const k of PLAN_FIELDS) out[k] = snap[k];
+  out.rush = { goal: snap.rush.goal };
   return out;
+}
+// The parcours and the profile: everything needed to carry on in another browser.
+export function snapshotFull() {
+  const snap = $state.snapshot(S);
+  return { ...snapshotPlan(), profile: Object.fromEntries(PROFILE_FIELDS.map(k => [k, snap[k]])) };
 }
 
 export function applyPlan(data) {
   if (!data || !Array.isArray(data.phases)) throw new Error("Ce fichier ne contient pas de parcours (champ « phases » manquant).");
-  // automatic backups also carry the profile (level, validated projects), so a reset can be undone
-  if (data.profile) Object.assign(S, { level: data.profile.level ?? 0, validated: data.profile.validated || {}, coreDone: !!data.profile.coreDone, ...(data.profile.alumni ? { alumni: migrateAlumni(data.profile.alumni) } : {}) });
+  data = $state.snapshot(data); // a copy: a parcours loaded from the library must not change with the current one
+  // full and automatic backups also carry the profile, so that another browser or a reset gets everything back
+  if (data.profile) Object.assign(S, { level: data.profile.level ?? 0, validated: data.profile.validated || {}, coreDone: !!data.profile.coreDone, ...(data.profile.alumni ? { alumni: migrateAlumni(data.profile.alumni) } : {}), ...(Array.isArray(data.profile.fav) ? { fav: data.profile.fav.filter(s => P[s]) } : {}) });
   if (data.profile) S.rush = rushOf({ ...data, ...data.profile });
+  else if (data.rush) S.rush.goal = rushOf(data).goal;
   else if (S.rush.goal === null && hadRush(data)) S.rush.goal = rushOf({ phases: data.phases, marks: data.marks, mark: data.mark }).goal;
   migrateJobs(data);
   const before = data.phases.reduce((a, ph) => a + (ph.items || []).length, 0);
@@ -328,8 +338,7 @@ export function deleteFromLibrary(name) {
 // Keep a copy of the current parcours before replacing it.
 export function backupCurrent() {
   const name = "Sauvegarde auto (avant remplacement)";
-  const snap = $state.snapshot(S);
-  const data = { ...snapshotPlan(), name, profile: { level: snap.level, validated: snap.validated, coreDone: snap.coreDone, alumni: snap.alumni, rush: snap.rush } };
+  const data = { ...snapshotFull(), name };
   library.items = [data, ...library.items.filter(x => x.name !== name)];
   writeLib();
 }

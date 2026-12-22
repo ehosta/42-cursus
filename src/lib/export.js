@@ -2,7 +2,7 @@
 import { P, LABEL, lvOf, fmt, nameOf, teamTxt } from "./catalog.js";
 import { S, markOf, proCfg, curXp, rushGain, baseLevel } from "./state.svelte.js";
 import { M } from "./model.svelte.js";
-import { gainOf, finalXp, issuesFor, monthTxt, CONTRACTS, rhythmTxt } from "./rules.js";
+import { gainOf, finalXp, issuesFor, monthTxt, CONTRACTS, rhythmTxt, stageOf, pctOf, evalsLeft, coefOf } from "./rules.js";
 
 const dayFr = d => d.toLocaleDateString("fr-FR");
 // dates of an item, as on the calendar (dates set by hand, delays, finished on…)
@@ -13,16 +13,24 @@ function datesOf(s) {
   return `${dayFr(e.start)} → ${!e.done && e.evals && e.kind === "project" ? `rendu ${dayFr(e.submit)} → évals ` : ""}${dayFr(new Date(+e.end - 864e5))}${e.done ? " (terminé)" : e.late ? ` (retard ${e.late} j)` : ""}`;
 }
 
+// where the project stands, and its difficulty when it was changed
+function progressOf(s) {
+  if (P[s].pro) return "";
+  const st = stageOf(s), left = evalsLeft(s);
+  return [st === "wip" ? `en cours, ${pctOf(s)} % fait` : st === "evals" ? `reste ${left} éval${left > 1 ? "s" : ""}` : st === "done" ? "terminé" : "pas commencé",
+    ...(coefOf(s) !== 1 ? [`difficulté ×${String(coefOf(s)).replace(".", ",")}`] : [])].join(" · ");
+}
+
 function rows() {
   const out = [];
   let xp = curXp();
-  S.phases.forEach((ph, i) => ph.items.forEach(s => {
+  S.phases.forEach((ph, i) => ph.items.forEach((s, k) => {
     const p = P[s];
     xp += gainOf(s);
     const cats = S.tracked.flatMap(id => M.evals[id].cats.filter(c => c.used.includes(s)).map(c => `${id} ${c.label}`));
     const c = p.pro ? proCfg(s) : null;
     out.push({
-      phase: ph.name, i: i + 1, name: p.name, slug: s, job: !!p.job, xp: p.job ? "" : Math.round(gainOf(s)), h: p.h || "",
+      phase: ph.name, i: i + 1, k: k + 1, progress: progressOf(s), name: p.name, slug: s, job: !!p.job, xp: p.job ? "" : Math.round(gainOf(s)), h: p.h || "",
       mark: p.job ? "" : markOf(s), team: p.pro ? "" : teamTxt(p.team), cats: cats.join(" / "), lv: lvOf(xp).toFixed(2),
       dates: datesOf(s),
       contract: c ? `${CONTRACTS[c.contract]}${p.job ? " hors RNCP" : ""} · ${rhythmTxt(c)} · ${c.schoolH} h/sem école${Number(c.months) > 0 ? ` · ${c.months} mois` : ""}` : "",
@@ -39,8 +47,9 @@ export function toTxt() {
     `Niveau de départ ${baseLevel().toFixed(2)} · note par défaut ${S.mark} % (100 % max sur les projets sans bonus) · ${S.dbl ? "double comptage autorisé" : "sans double comptage"}`, ""];
   S.phases.forEach((ph, i) => {
     const t = M.tl[i];
+    if (!ph.items.length) { lines.push(`== ${ph.name} · vide ==`, ""); return; }
     lines.push(`== ${ph.name} · ${monthTxt(t.from)} → ${monthTxt(t.lastDay)} (${Math.round(t.weeks)} sem.) ==`);
-    r.filter(x => x.i === i + 1).forEach(x => lines.push(`- ${x.name}${x.job ? "" : ` · +${fmt(x.xp)} XP`}${x.mark ? ` (${x.mark} %)` : ""}${x.h ? ` · ${x.h} h` : ""}${x.team ? ` · ${x.team}` : ""}${x.contract ? ` · ${x.contract}` : ""}${x.dates ? ` · ${x.dates}` : ""}${x.job ? "" : ` · niv. ${x.lv}`}${x.cats ? `\n    compte en : ${x.cats}` : ""}${x.issues ? `\n    ⚠ ${x.issues}` : ""}`));
+    r.filter(x => x.i === i + 1).forEach(x => lines.push(`- ${x.name}${x.job ? "" : ` · +${fmt(x.xp)} XP`}${x.mark ? ` (${x.mark} %)` : ""}${x.progress && x.progress !== "pas commencé" ? ` · ${x.progress}` : ""}${x.h ? ` · ${x.h} h` : ""}${x.team ? ` · ${x.team}` : ""}${x.contract ? ` · ${x.contract}` : ""}${x.dates ? ` · ${x.dates}` : ""}${x.job ? "" : ` · niv. ${x.lv}`}${x.cats ? `\n    compte en : ${x.cats}` : ""}${x.issues ? `\n    ⚠ ${x.issues}` : ""}`));
     t.advice.forEach(a => lines.push(`  → ${a}`));
     lines.push("");
   });
@@ -58,8 +67,11 @@ export function toTxt() {
 
 export function toCsv() {
   const q = v => `"${String(v).replace(/"/g, '""')}"`;
-  const head = ["phase", "ordre", "projet", "slug", "xp", "note", "heures", "equipe", "contrat", "dates", "niveau_fin", "compte_en", "alertes"];
-  return [head.join(";"), ...rows().map(x => [x.phase, x.i, x.name, x.slug, x.xp, x.mark, x.h, x.team, x.contract, x.dates, x.lv, x.cats, x.issues].map(q).join(";"))].join("\n");
+  const head = ["phase", "ordre", "projet", "slug", "xp", "note", "avancement", "heures", "equipe", "contrat", "dates", "niveau_fin", "compte_en", "alertes"];
+  // the Rushes are in no phase: a line of their own, at the end
+  const rush = rushGain() > 0 ? [{ phase: "", k: "", name: "Rushes", slug: "", xp: Math.round(rushGain()), mark: S.rush.goal, progress: `note actuelle ${S.rush.now ?? 0} %`,
+    h: "", team: "", contract: "", dates: "", lv: lvOf(finalXp()).toFixed(2), cats: "", issues: "" }] : [];
+  return [head.join(";"), ...[...rows(), ...rush].map(x => [x.phase, x.k, x.name, x.slug, x.xp, x.mark, x.progress, x.h, x.team, x.contract, x.dates, x.lv, x.cats, x.issues].map(q).join(";"))].join("\n");
 }
 
 let downloads = null;

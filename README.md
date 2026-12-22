@@ -9,7 +9,7 @@ Tout tourne dans ton navigateur : pas de compte, pas de serveur, tes parcours re
 ## À quoi ça sert
 
 - **Choisir un titre RNCP** et voir ce qu’il te manque : projets par catégorie, XP, niveau requis.
-- **Comparer plusieurs parcours** : ils sont sauvegardés côte à côte, avec export en .txt / .csv / .json.
+- **Comparer plusieurs parcours** : ils sont sauvegardés côte à côte, avec export en .txt / .csv / .json (sauvegarde complète avec ton profil, ou parcours seul à partager).
 - **Estimer le temps réel** d’un parcours, évaluations et expériences pro comprises.
 - **Anticiper les blocages** avant qu’ils arrivent : prérequis manquants, projets où les évaluateurs sont rares, échéances d’alumnisation ratées.
 

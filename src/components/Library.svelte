@@ -1,7 +1,7 @@
 <script>
   import { slide } from "svelte/transition";
-  import { lvOf, P } from "../lib/catalog.js";
-  import { S, curXp, rushGain, library, saveToLibrary, deleteFromLibrary, applyPlan, parsePlan, snapshotPlan, backupCurrent } from "../lib/state.svelte.js";
+  import { lvOf, xpOf, P } from "../lib/catalog.js";
+  import { S, curXp, rushGain, library, saveToLibrary, deleteFromLibrary, applyPlan, parsePlan, snapshotPlan, snapshotFull, backupCurrent } from "../lib/state.svelte.js";
   import { toast } from "../lib/model.svelte.js";
   import { toTxt, toCsv, download, slugify } from "../lib/export.js";
 
@@ -11,9 +11,12 @@
   let error = $state("");
 
   const info = item => {
+    // a backup with its profile starts from its own level, a parcours alone from yours
+    const start = item.profile ? xpOf(Number(item.profile.level) || 0) : curXp();
+    const rush = item.profile?.rush ?? { now: S.rush.now, goal: item.rush ? item.rush.goal : S.rush.goal };
     const items = item.phases.flatMap(ph => ph.items).filter(s => P[s]);
     const pct = s => (item.marks?.[s] ?? (P[s].pro ? 100 : item.mark ?? 100)) / 100;
-    const xp = items.reduce((a, s) => a + P[s].xp * pct(s), curXp() + rushGain());
+    const xp = items.reduce((a, s) => a + P[s].xp * pct(s), start + rushGain(rush));
     return `${items.filter(s => !P[s].pro).length} projets · niv. ${lvOf(xp).toFixed(2)}`;
   };
   const when = iso => (iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "");
@@ -32,7 +35,7 @@
   async function exportFile(fileName, text, mime) {
     if (!(await download(fileName, text, mime))) shown = { name: fileName, text };
   }
-  const exportJson = (data = snapshotPlan()) => exportFile(`parcours-${slugify(data.name)}.json`, JSON.stringify(data, null, 2), "application/json");
+  const exportJson = (data = snapshotPlan()) => exportFile(`${data.profile ? "sauvegarde" : "parcours"}-${slugify(data.name)}.json`, JSON.stringify(data, null, 2), "application/json");
 
   function importText(text) {
     error = "";
@@ -42,7 +45,7 @@
       const dropped = applyPlan(data);
       name = S.name;
       pasted = "";
-      toast(`Parcours « ${S.name} » importé${dropped ? ` · ${dropped} projet(s) ignoré(s)` : ""}`);
+      toast(`Parcours « ${S.name} » importé${data.profile ? ", profil compris" : ""}${dropped ? ` · ${dropped} projet(s) ignoré(s)` : ""}`);
     } catch (e) {
       error = e instanceof SyntaxError ? "Ce texte n’est pas un JSON valide." : e.message;
     }
@@ -61,7 +64,18 @@
   <label class="name">Nom du parcours actuel <input type="text" bind:value={name} onkeydown={e => e.key === "Enter" && save()}></label>
   <div class="row">
     <button type="button" class="btn primary" onclick={save}>Enregistrer</button>
-    <button type="button" class="btn" onclick={() => exportJson()}>Exporter .json</button>
+  </div>
+</section>
+
+<section class="box">
+  <h4>Exporter</h4>
+  <div class="ways">
+    <button type="button" class="btn" onclick={() => exportJson(snapshotFull())}>Sauvegarde complète .json</button>
+    <span class="note">Parcours et profil : niveau, projets validés, Rushes, alumnisation. Pour changer d’ordinateur.</span>
+    <button type="button" class="btn" onclick={() => exportJson()}>Parcours seul .json</button>
+    <span class="note">Sans ton niveau ni tes projets validés. Pour le partager.</span>
+  </div>
+  <div class="row">
     <button type="button" class="btn ghost" onclick={() => exportFile(`${slugify(S.name) || "parcours"}.txt`, toTxt(), "text/plain")}>Résumé .txt</button>
     <button type="button" class="btn ghost" onclick={() => exportFile(`${slugify(S.name) || "parcours"}.csv`, toCsv(), "text/csv")}>Tableau .csv</button>
   </div>
@@ -75,10 +89,10 @@
         <li transition:slide={{ duration: 180 }}>
           <div class="meta">
             <b>{item.name}</b>
-            <span class="muted mono">{info(item)} · {when(item.saved)}</span>
+            <span class="muted mono">{info(item)} · {when(item.saved)}{item.profile ? " · avec profil" : ""}</span>
           </div>
           <button type="button" class="btn small" onclick={() => load(item)}>Charger</button>
-          <button type="button" class="btn small ghost" onclick={() => exportJson(item)}>.json</button>
+          <button type="button" class="btn small ghost" title={item.profile ? "Parcours et profil" : "Parcours seul"} onclick={() => exportJson(item)}>.json</button>
           <button type="button" class="btn small ghost danger" onclick={() => deleteFromLibrary(item.name)} aria-label="Supprimer {item.name}">Supprimer</button>
         </li>
       {/each}
@@ -86,7 +100,7 @@
   {:else}
     <p class="note">Aucun parcours enregistré pour l’instant.</p>
   {/if}
-  <p class="note">Les sauvegardes restent dans ce navigateur. Exporte en .json pour les garder ailleurs ou les partager.</p>
+  <p class="note">Ils restent dans ce navigateur. Le bouton .json en fait un fichier à garder ailleurs.</p>
 </section>
 
 <section class="box">
@@ -100,7 +114,7 @@
     <button type="button" class="btn" disabled={!pasted.trim()} onclick={() => importText(pasted)}>Importer le texte</button>
     {#if error}<span class="err">{error}</span>{/if}
   </div>
-  <p class="note">Le parcours actuel est copié dans « Sauvegarde auto » avant chaque import ou chargement.</p>
+  <p class="note">Le parcours actuel est copié dans « Sauvegarde auto » avant chaque import ou chargement. Une sauvegarde complète remplace aussi ton profil.</p>
 </section>
 
 {#if shown}
@@ -119,6 +133,8 @@
   .box { background: var(--sunk); border-radius: var(--r); padding: 14px }
   .name { display: grid; gap: 4px; font-size: 13px; font-weight: 500 }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+  .ways { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center }
+  @media (max-width: 560px) { .ways { grid-template-columns: 1fr } }
   .lib { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
   .lib li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm) }
   .lib .meta { flex: 1; min-width: 180px; display: grid }

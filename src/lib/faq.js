@@ -44,7 +44,7 @@ export const FAQ = [
     { q: "À quoi servent les évaluations bonus ?", a: ["Tu corriges sans gagner de point, et ton échéance de niveau recule de 3 jours. Maximum 5 par niveau et 30 en tout, soit 3 mois. Elles ne repoussent ni la règle des 8 mois ni la fin des 4,5 ans."], tab: "alumni" },
   ]],
   ["Mes données", [
-    { q: "Où sont enregistrées mes données ?", a: ["Dans ce navigateur, sur cet appareil. Rien n’est envoyé. Si tu effaces les données du site, elles disparaissent : exporte en .json pour les garder."], tour: ["save", 1] },
-    { q: "Comment passer sur un autre ordinateur ?", a: ["Sauvegardes → Exporter .json, puis Importer sur l’autre. Ton niveau, tes projets validés et tes dates d’alumnisation ne sont pas dans le fichier : resaisis-les dans les réglages."], tour: ["save", 1] },
+    { q: "Où sont enregistrées mes données ?", a: ["Dans ce navigateur, sur cet appareil. Rien n’est envoyé. Si tu effaces les données du site, elles disparaissent : exporte une sauvegarde complète pour les garder."], tour: ["save", 1] },
+    { q: "Comment passer sur un autre ordinateur ?", a: ["Sauvegardes → Sauvegarde complète .json, puis Importer sur l’autre. Le fichier contient le parcours affiché et ton profil. Les autres parcours enregistrés s’exportent un par un, avec leur bouton .json.", "Pour envoyer ton parcours à quelqu’un, choisis plutôt « Parcours seul » : ton niveau et tes projets validés n’y sont pas."], tour: ["save", 1] },
   ]],
 ];
