@@ -1,6 +1,6 @@
 // Calendar of the planned parcours: events built from the schedule (projects, turn-ins, work experiences), the phases
 // and the alumnization deadlines; month-grid layout and .ics export (Google Agenda, Apple Calendar, Outlook…).
-import { P, nameOf } from "./catalog.js";
+import { P, LABEL, SHORT, EVENTS, nameOf } from "./catalog.js";
 import { S } from "./state.svelte.js";
 import { CONTRACTS, rhythmTxt, ptsTxt } from "./rules.js";
 import { dayTxt } from "./alumni.js";
@@ -12,12 +12,17 @@ export const sameDay = (a, b) => +day(a) === +day(b);
 // last day covered by a [start, end) span, at least its first day
 const lastDay = (a, b) => { const e = day(new Date(+b - 1)); return e < day(a) ? day(a) : e; };
 
-// kind: project (span) | pro (span) | submit | phase | level | gap | limit (one day)
-export const KINDS = { project: "Projets", submit: "Rendus", pro: "Expériences pro", job: "Emplois hors RNCP", phase: "Phases", alumni: "Alumnisation" };
+// kind: project (span) | pro (span) | submit | phase | level | gap | limit | title (RNCP title unlocked) (one day)
+export const KINDS = { project: "Projets", submit: "Rendus", pro: "Expériences pro", job: "Emplois hors RNCP", phase: "Phases", alumni: "Alumnisation", title: "Titres RNCP" };
 export const groupOf = k => (k === "level" || k === "gap" || k === "limit" ? "alumni" : k);
 
-export function events(sched, tl, al) {
+export function events(sched, tl, al, unlocks = []) {
   const out = [];
+  for (const u of unlocks) if (u.at) { // the day the last thing it needed is validated
+    const d = day(new Date(u.at - 1));
+    out.push({ id: `title-${u.t.id}`, kind: "title", start: d, end: d, title: `${LABEL[u.t.id].join(" · ")} débloqué`, short: SHORT[u.t.id],
+      detail: `dernière condition remplie avec ${nameOf(u.by)}${u.rush ? ", en comptant l’XP des Rushes" : ""} · il faut aussi ${EVENTS[u.t.id]} événements pédagogiques` });
+  }
   for (const e of sched) {
     const p = P[e.slug];
     if (e.kind === "pro" && e.job) {
@@ -57,8 +62,8 @@ export function events(sched, tl, al) {
     if (al.end) out.push({ id: "limit", kind: "limit", start: day(al.end), end: day(al.end), bad: al.overEnd,
       title: "Fin des 4,5 ans", detail: al.overEnd ? "le parcours la dépasse" : "fin de l’Advanced Core" });
   }
-  // phases first (top lane), then by date, longest first
-  return out.sort((a, b) => (b.kind === "phase") - (a.kind === "phase") || a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  // titles then phases first (top lanes), then by date, longest first
+  return out.sort((a, b) => (b.kind === "title") - (a.kind === "title") || (b.kind === "phase") - (a.kind === "phase") || a.start - b.start || (b.end - b.start) - (a.end - a.start));
 }
 
 // Where the evaluations start inside the days a..b (dates, both included) of a project event, in % of their width

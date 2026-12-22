@@ -398,10 +398,11 @@ function contractIssues(slug, sched) {
 }
 
 // RNCP title evaluation. Without double counting, a hill-climb assigns each project to at most one category.
-export function evaluate(titleId) {
+// only: the planned items to count (all of them by default), e.g. those finished by some date.
+export function evaluate(titleId, only = planned()) {
   const t = TITLES.find(x => x.id === titleId);
   const where = phaseIndex();
-  const pool = new Set([...Object.keys(P).filter(done), ...planned()]);
+  const pool = new Set([...Object.keys(P).filter(done), ...only]);
   const val = s => (done(s) ? doneXp(s) : gainOf(s));
   const cands = t.cats.map(c => c.slugs.filter(s => pool.has(s)));
   let assign;
@@ -449,9 +450,8 @@ export function evaluate(titleId) {
   return { t, cats };
 }
 
-export function proStatus() {
-  const all = planned();
-  const has = k => all.includes(k);
+export function proStatus(only = planned()) {
+  const has = k => done(k) || only.includes(k);
   return {
     ok: has("pro-stage-1") && (has("pro-stage-2") || has("pro-alt-1") || has("pro-alt-2")),
     warn: has("pro-alt-1") && has("pro-alt-2") ? "Choisis une seule alternance." : null,

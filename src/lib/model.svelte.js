@@ -3,7 +3,7 @@ import { TITLES } from "./catalog.js";
 import { S, phaseIndex, baseLevel } from "./state.svelte.js";
 import { alumni } from "./alumni.js";
 import { evaluate, proStatus, schedule } from "./rules.js";
-import { planWithGoal } from "./goal.js";
+import { planWithGoal, unlockOf } from "./goal.js";
 
 class Model {
   where = $derived.by(phaseIndex);
@@ -15,6 +15,8 @@ class Model {
   evals = $derived.by(() => Object.fromEntries(TITLES.map(t => [t.id, evaluate(t.id)])));
   pro = $derived.by(proStatus);
   alumni = $derived.by(() => alumni(this.tl, baseLevel(), this.sched));
+  // when each title aimed at (tracked, or the one with a date) is unlocked: [{ t, at, by, rush, missing }]
+  unlocks = $derived.by(() => TITLES.filter(t => S.tracked.includes(t.id) || S.goal.title === t.id).map(t => ({ t, ...unlockOf(t, this.sched) })));
   // "title:cat:slug" keys of the categories a project is actually counted in
   used = $derived.by(() => {
     const u = new Set();

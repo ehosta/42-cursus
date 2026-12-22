@@ -26,6 +26,7 @@ export const FAQ = [
   ["Titres RNCP", [
     { q: "Où sont les Rushes ?", a: ["Dans Réglages → Titres et notes. Donne ta note actuelle et celle que tu vises : l’écart s’ajoute à ton niveau projeté. Comme ils n’ont pas de date, ils ne comptent pas dans le niveau affiché phase par phase."], tab: "goals" },
     { q: "Comment savoir ce qu’il me manque pour un titre ?", a: ["Choisis-le dans Réglages → Titres et notes. Le Bilan affiche alors le niveau, les expériences pro et les projets manquants par catégorie."], tab: "goals" },
+    { q: "Quand mon titre sera-t-il débloqué ?", a: ["Le jour marqué ★ dans le calendrier : niveau, expériences pro et projets par catégorie sont alors tous validés. La colonne de droite donne la date de chaque titre visé, ou ce qu’il manque. Les événements pédagogiques ne sont pas suivis par l’app."] },
     { q: "Que veut dire « compressé » ?", a: ["Tu as fixé une date pour un titre et le parcours finissait trop tard. L’app raccourcit les projets, jusqu’à la moitié de leur durée : il faut donc y passer plus d’heures par semaine. Sur chaque ligne, tu choisis ceux à compresser en premier ou pas du tout."], tour: ["rncp", 2] },
     { q: "Pourquoi un projet ne compte-t-il que dans une catégorie ?", a: ["C’est l’hypothèse prudente. L’app choisit la répartition qui remplit le plus de catégories. Tu peux autoriser le double comptage dans les réglages."], tab: "goals" },
   ]],

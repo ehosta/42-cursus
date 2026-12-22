@@ -13,14 +13,14 @@
   import { isoDay, ptsTxt } from "../lib/rules.js";
   import { patchProg } from "../lib/state.svelte.js";
   import { fromIso, shiftIso, placeByDate, moveItemDates, setItemEnd, layoutNow, startsNow } from "../lib/move.js";
-  import { nameOf } from "../lib/catalog.js";
+  import { nameOf, LABEL } from "../lib/catalog.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
   import { events, monthGrid, yearDays, KINDS, groupOf, sameDay, day, addDays, toIcs, icsEvents, evalFrom, inEvals } from "../lib/calendar.js";
   import { dayTxt } from "../lib/alumni.js";
   import { download, slugify } from "../lib/export.js";
 
   const PALETTE = ["#5566cc", "#2f8f83", "#c0793a", "#a25ab5", "#3f87c5", "#b0566b", "#6f8f2f", "#8a6d3b"];
-  const colorOf = e => (e.kind === "pro" ? "var(--pro)" : e.kind === "job" ? "var(--job)" : e.bad ? "var(--bad)" : e.kind === "level" ? "var(--good)" : e.phase !== undefined ? PALETTE[e.phase % PALETTE.length] : "var(--muted)");
+  const colorOf = e => (e.kind === "title" ? "var(--gold)" : e.kind === "pro" ? "var(--pro)" : e.kind === "job" ? "var(--job)" : e.bad ? "var(--bad)" : e.kind === "level" ? "var(--good)" : e.phase !== undefined ? PALETTE[e.phase % PALETTE.length] : "var(--muted)");
   const WD = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
   const today = day(new Date());
 
@@ -90,9 +90,11 @@
   }
   const choose = e => { if (!justDragged) pick(e); };
 
-  const all = $derived(events(M.sched, M.tl, M.alumni));
+  const all = $derived(events(M.sched, M.tl, M.alumni, M.unlocks));
   const evs = $derived(all.filter(e => show[groupOf(e.kind)]));
-  const range = $derived(all.length ? [all[0].start, all.reduce((m, e) => (e.end > m ? e.end : m), all[0].end)] : [today, today]);
+  // from the first thing planned (titles and deadlines are dates to reach, not the start of the parcours)
+  const firstDay = $derived(new Date(Math.min(...(all.filter(e => e.kind !== "title" && groupOf(e.kind) !== "alumni").concat(all.slice(-1))).map(e => +e.start))));
+  const range = $derived(all.length ? [firstDay, all.reduce((m, e) => (e.end > m ? e.end : m), all[0].end)] : [today, today]);
 
   // start on this month if the parcours covers it, else on its first month
   const startMonth = () => { const d = range[0] <= today && today <= range[1] ? today : range[0]; return { y: d.getFullYear(), m: d.getMonth() }; };
@@ -171,7 +173,7 @@
           : rel && (m === 0 || first) ? d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }) : d.toLocaleDateString("fr-FR", { month: "short" }) });
     }
     return { projects, laneOf, phases: phaseLanes, ticks, pros: pack(vis.filter(e => e.kind === "pro")), jobs: pack(vis.filter(e => e.kind === "job")),
-      submits: vis.filter(e => e.kind === "submit"), alumni: vis.filter(e => e.kind === "level" || e.kind === "gap" || e.kind === "limit") };
+      submits: vis.filter(e => e.kind === "submit"), alumni: vis.filter(e => e.kind === "level" || e.kind === "gap" || e.kind === "limit"), titles: vis.filter(e => e.kind === "title") };
   });
   const workOn = x => x.spans.find(e => e.kind === "project" && !inEvals(e, x.d)); // the project being worked on that day
   const evalOn = x => x.spans.find(e => inEvals(e, x.d));
@@ -189,7 +191,7 @@
       if (e.kind === "project") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, { e, d: e.end, txt: `${e.done ? "Terminé" : e.late ? `Validation estimée (${e.late} j de retard)` : "Validation estimée"} · ${e.title}`, end: true, r: 2 });
       else if (e.kind === "job") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, ...(e.open ? [] : [{ e, d: e.end, txt: `Fin · ${e.title}`, end: true, r: 2 }]));
       else if (e.kind === "pro") items.push({ e, d: e.start, txt: `Début · ${e.title}`, r: 3 }, { e, d: e.end, txt: `Fin · ${e.title}`, end: true, r: 2 });
-      else items.push({ e, d: e.start, txt: e.kind === "submit" ? `${e.title}, début des évals` : e.title, r: e.kind === "phase" ? 0 : 1 });
+      else items.push({ e, d: e.start, txt: e.kind === "submit" ? `${e.title}, début des évals` : e.title, r: e.kind === "phase" ? 0 : e.kind === "title" ? 2.5 : 1 });
     }
     // same day: phase start, turn-ins and deadlines, validations, then what starts
     items.sort((a, b) => a.d - b.d || a.r - b.r);
@@ -279,7 +281,7 @@
                 {#if x.e.kind === "project" && !x.contR}<span class="grip-end" role="presentation" title="Tirer pour changer la fin"
                   onpointerdown={pe => { pe.stopPropagation(); startDrag(pe, x.e, "end"); }}></span>{/if}
                 {#if x.ev < 100}<i class="evz" class:first={x.ev > 0} style="left:{x.ev}%">{x.ev > 0 ? `${x.e.evals} éval${x.e.evals > 1 ? "s" : ""}` : `Évals · ${x.e.title}`}</i>{/if}
-                {#if x.ev === 0}<!-- evaluations only: named in their own part -->{:else if x.e.kind === "submit"}↗ {:else if x.e.kind === "level"}{x.e.bad ? "⚠" : "◆"} {:else if x.e.kind === "gap" || x.e.kind === "limit"}⚠ {:else if x.e.kind === "phase"}▸ {:else if x.e.done}✓ {/if}{#if x.ev > 0}<span class="t" style={x.ev < 100 ? `max-width:calc(${x.ev}% - 4px)` : ""}>{x.e.short || x.e.title}</span>{/if}
+                {#if x.ev === 0}<!-- evaluations only: named in their own part -->{:else if x.e.kind === "submit"}↗ {:else if x.e.kind === "level"}{x.e.bad ? "⚠" : "◆"} {:else if x.e.kind === "gap" || x.e.kind === "limit"}⚠ {:else if x.e.kind === "phase"}▸ {:else if x.e.kind === "title"}★ {:else if x.e.done}✓ {/if}{#if x.ev > 0}<span class="t" style={x.ev < 100 ? `max-width:calc(${x.ev}% - 4px)` : ""}>{x.e.short || x.e.title}</span>{/if}
               </button>
             {/each}
           </div>
@@ -338,6 +340,16 @@
             </div>
           </div>
         {/each}
+        {#if line.titles.length}
+          <div class="row"><span class="lab">Titres RNCP</span>
+            <div class="track">
+              {#each line.titles as e (e.id)}
+                <button type="button" class="pin ti" class:left={pct(e.start) > 80} class:sel={sel?.id === e.id} style="left:{pct(e.start)}%; --c:{colorOf(e)}"
+                  title="{e.title} · {dayTxt(e.start)} · {e.detail}" onclick={() => pick(e)}><b>★</b><span>{e.short}</span></button>
+              {/each}
+            </div>
+          </div>
+        {/if}
         {#if line.alumni.length}
           <div class="row"><span class="lab">Alumnisation</span>
             <div class="track">
@@ -349,7 +361,7 @@
           </div>
         {/if}
         {#if today >= tFrom && today < tTo}<div class="now" style="--x:{pct(today)}"><span>aujourd’hui</span></div>{/if}
-        {#if !line.projects.length && !line.pros.length && !line.alumni.length}<p class="note pad">Rien de prévu sur cette période.</p>{/if}
+        {#if !line.projects.length && !line.pros.length && !line.alumni.length && !line.titles.length}<p class="note pad">Rien de prévu sur cette période.</p>{/if}
       </div>
     {:else if view === "year"}
       <div class="year">
@@ -367,7 +379,7 @@
                   title="{x.d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}{[...x.spans, ...x.marks].map(e => `\n· ${e.title}${inEvals(e, x.d) ? " (évals)" : ""}`).join('')}"
                   onclick={() => { sel = null; selDay = x; }}>
                   {x.d.getDate()}
-                  {#if x.marks.length}<i class="mk" class:bad={x.marks.some(e => e.bad)} class:sub={x.marks.every(e => e.kind === "submit")}></i>{/if}
+                  {#if x.marks.length}<i class="mk" class:bad={x.marks.some(e => e.bad)} class:sub={x.marks.every(e => e.kind === "submit")} class:ti={x.marks.some(e => e.kind === "title")}></i>{/if}
                 </button>
               {/each}
             </div>
@@ -431,6 +443,17 @@
       {:else}
         <p class="note">Clique sur un événement pour voir ses détails.</p>
       {/if}
+      {#if M.unlocks.length}
+        <div class="legend titles">
+          <h4>Titres RNCP</h4>
+          {#each M.unlocks as u (u.t.id)}
+            {@const e = all.find(x => x.id === `title-${u.t.id}`)}
+            {#if e}<p><button type="button" class="dot" style="--c:var(--gold)" class:sel={sel?.id === e.id} onclick={() => { cur = { y: e.start.getFullYear(), m: e.start.getMonth() }; pick(e); }}><b>{LABEL[u.t.id].join(" · ")}</b> <span class="muted mono">{dayTxt(e.start)}</span></button></p>
+            {:else if u.at === 0}<p><b>{LABEL[u.t.id].join(" · ")}</b> <span class="muted">conditions déjà remplies</span></p>
+            {:else}<p><b>{LABEL[u.t.id].join(" · ")}</b> <span class="muted">pas débloqué avec ce parcours. Manque : {u.missing.join(", ")}</span></p>{/if}
+          {/each}
+        </div>
+      {/if}
       {#if points.length}
         <div class="legend" data-tour="points">
           <h4>Points de correction</h4>
@@ -452,7 +475,7 @@
             <span class="muted mono">{dayTxt(t.from)} → {dayTxt(t.lastDay)}</span></p>
         {/each}
         <p><span class="sw evs" style="--c:var(--muted)"></span>évals (plein : réalisation)</p>
-        <p class="note">↗ rendu estimé (passage en évals) · ◆ échéance d’alumnisation · ⚠ échéance à risque. Vue année : souligné en pointillés = évals en cours, point bleu = rendu, vert = échéance tenue, rouge = à risque.</p>
+        <p class="note">↗ rendu estimé (passage en évals) · ◆ échéance d’alumnisation · ⚠ échéance à risque · ★ titre RNCP débloqué. Vue année : souligné en pointillés = évals en cours, point bleu = rendu, vert = échéance tenue, rouge = à risque, jaune = titre débloqué.</p>
       </div>
     </aside>
   </div>
@@ -504,6 +527,7 @@
     background: color-mix(in srgb, var(--c) 7%, var(--surface)); border: 1px dashed color-mix(in srgb, var(--c) 75%, var(--surface)); border-radius: 0 5px 5px 0; pointer-events: none }
   .ev .t { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top }
   .ev.k-pro { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, var(--surface)) 0 6px, color-mix(in srgb, var(--c) 26%, var(--surface)) 6px 12px) }
+  .ev.k-title { background: var(--gold); color: #221a00; font-weight: 600 }
   .ev.k-phase { font-weight: 600; text-transform: uppercase; font-size: 10.5px; letter-spacing: .04em }
   .ev.cl { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0 }
   .ev.cr { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0 }
@@ -535,6 +559,10 @@
   .bar.prj:hover { min-width: 0 }
   .bar.prj span { position: relative; z-index: 1; white-space: nowrap }
   .pin { position: absolute; top: 3px; translate: -50% 0; border: 0; padding: 0; z-index: 2 }
+  .pin.ti { display: inline-flex; align-items: center; gap: 3px; translate: -8px 0; color: var(--gold); font-size: 12px; background: none; white-space: nowrap; border-radius: 5px }
+  .pin.ti.left { flex-direction: row-reverse; translate: calc(-100% + 8px) 0 }
+  .pin.ti b { font-size: 16px; line-height: 1 } .pin.ti span { font-weight: 600 }
+  .titles .dot { font-size: inherit; color: inherit; margin-left: -4px }
   .pin.sub { top: -3px; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--c); background: none }
   .pin.al { width: 18px; height: 18px; rotate: 45deg; border-radius: 3px; background: color-mix(in srgb, var(--c) 25%, var(--surface)); border: 1.5px solid var(--c);
     font-size: 9.5px; font-weight: 700; color: var(--c); display: grid; place-items: center }
@@ -571,6 +599,7 @@
   .mk { position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 999px; background: var(--good) }
   .mk.sub { background: var(--accent) }
   .mk.bad { background: var(--bad) }
+  .mk.ti { background: var(--gold); width: 7px; height: 7px }
   .daylist { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; font-size: 13px }
 
   /* agenda */
