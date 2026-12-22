@@ -75,7 +75,11 @@
     if (e.kind === "phase") {
       if (mode === "end") setPhaseDays(e.phase, orig.days + delta);
       else movePhaseDates(e.phase, orig, delta);
-    } else if (e.kind === "pro" || e.kind === "job") patchProg(e.slug, { from: shiftIso(orig.startIso, delta) });
+    } else if (e.kind === "pro" || e.kind === "job") {
+      const from = shiftIso(orig.startIso, delta);
+      patchProg(e.slug, { from });
+      placeByDate(e.slug, from, drag.layout, drag.starts); // work experiences swap places live
+    }
     else if (mode === "end") {
       const end = shiftIso(orig.endIso, delta);
       setItemEnd(e.slug, end < orig.startIso ? orig.startIso : end);

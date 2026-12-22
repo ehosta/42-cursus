@@ -1,6 +1,6 @@
 <script>
   import { P, MEMBER, LABEL, CAT_LABEL, TENSION, fmt, dateFr, nameOf, teamTxt, done, doneMark, maxMark, bonusTxt, evalTension, tensionTxt } from "../lib/catalog.js";
-  import { S, newPhase, renamePhases, setValidated } from "../lib/state.svelte.js";
+  import { S, newPhase, moveItem, renamePhases, setValidated } from "../lib/state.svelte.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
   import { evalHours } from "../lib/rules.js";
   import { go } from "../lib/router.svelte.js";
@@ -13,7 +13,7 @@
 
   function add() {
     if (!S.phases.length) S.phases.push(newPhase());
-    S.phases.at(-1).items.push(slug);
+    moveItem(slug, S.phases.length - 1);
     renamePhases();
     toast(`${p.name} ajouté à ${S.phases.at(-1).name}`);
     ui.info = null;

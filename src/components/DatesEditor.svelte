@@ -2,6 +2,7 @@
   // Dates of a planned project or work experience, shared by the calendar card and the Parcours cards: start date,
   // planned end (earlier = shortened, later = late) or "terminé le", and optionally the progress stage.
   import { S, patchProg } from "../lib/state.svelte.js";
+  import { nameOf } from "../lib/catalog.js";
   import { M } from "../lib/model.svelte.js";
   import { isoDay, STAGES } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
@@ -45,6 +46,7 @@
         {:else}rendu vers le {dayTxt(se.submit)}, puis évals · change-la pour raccourcir ou rallonger{/if}
         {#if se.setEnd}<button type="button" class="reset" onclick={() => setEnd("")}>remettre</button>{/if}</p>
     {:else}
+      {#if se.after}<p class="est">{se.setStart ? "repoussé" : "commence"} après {nameOf(se.after)}, rangé avant dans le parcours</p>{/if}
       <p class="est">{se.open ? "sans date de fin" : `fin du contrat : ${dayTxt(lastIncl(se.end))}`}</p>
     {/if}
     {#if stage && se.kind === "project"}

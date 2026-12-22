@@ -1,6 +1,6 @@
 <script>
   import { P, TITLES, MEMBER, THEMES, SHORT, CAT_LABEL, TENSION, done, doneMark, fmtK, teamTxt, bonusTxt, maxMark, evalTension, tensionTxt } from "../lib/catalog.js";
-  import { S, planned, newPhase, renamePhases, setValidated, addJob } from "../lib/state.svelte.js";
+  import { S, planned, newPhase, moveItem, renamePhases, setValidated, addJob } from "../lib/state.svelte.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
   import { gainOf, issuesFor } from "../lib/rules.js";
   import { slide } from "svelte/transition";
@@ -42,7 +42,7 @@
   function add(slug) {
     if (!S.phases.length) S.phases.push(newPhase());
     if (P[slug].template) { addJob(S.phases.length - 1); toast(`Emploi ajouté à ${S.phases.at(-1).name}`); return; }
-    S.phases.at(-1).items.push(slug);
+    moveItem(slug, S.phases.length - 1);
     renamePhases();
     toast(`${P[slug].name} ajouté à ${S.phases.at(-1).name}`);
   }

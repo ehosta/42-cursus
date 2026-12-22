@@ -2,7 +2,7 @@
 // the phase that covers its new start date, phases keep their items in date order, and moving a phase moves the
 // projects whose dates were set by hand with it.
 import { P } from "./catalog.js";
-import { S, patchProg, moveItem, renamePhases } from "./state.svelte.js";
+import { S, patchProg, moveItem, renamePhases, proOrder } from "./state.svelte.js";
 import { M } from "./model.svelte.js";
 import { isoDay } from "./rules.js";
 
@@ -25,11 +25,22 @@ function sortPhase(i, starts) {
   S.phases[i].items = [...S.phases[i].items].sort((a, b) => (starts[a] ?? 0) - (starts[b] ?? 0));
 }
 
+// A work experience now starts on `d`: those filed in the parcours swap places to be in date order, as their dates
+// follow that order. The projects and the number of work experiences in each phase don't change.
+function orderPro(slug, d, starts) {
+  const order = proOrder(), at = s => (s === slug ? d : starts[s] ?? 0);
+  const next = [...order].sort((a, b) => at(a) - at(b) || order.indexOf(a) - order.indexOf(b));
+  if (next.every((s, k) => s === order[k])) return;
+  let k = 0;
+  for (const ph of S.phases) ph.items = ph.items.map(s => (order.includes(s) ? next[k++] : s));
+}
+
 // A project / work experience now starts on `iso`: it moves to the phase covering that date, in date order.
 // A drag passes the phase layout and start dates from before it began (they shift while dragging).
 export function placeByDate(slug, iso, layout, starts0) {
   const d = fromIso(iso);
-  if (!d || M.where[slug] === undefined || P[slug]?.pro) return; // contracts live on their own track, at their own dates
+  if (!d || M.where[slug] === undefined || P[slug]?.job) return; // jobs live on their own track, at their own dates
+  if (P[slug]?.pro) { orderPro(slug, +d, starts0 || startsNow()); return; }
   const starts = { ...(starts0 || startsNow()), [slug]: +d };
   const target = phaseAt(d, layout);
   if (target !== M.where[slug]) { moveItem(slug, target); renamePhases(); }

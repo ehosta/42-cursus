@@ -59,12 +59,19 @@ export const monthTxt = d => d.toLocaleDateString("fr-FR", { month: "short", yea
 // the hours a week left for school while it runs. Phases don't follow contracts: a project can run during a contract
 // or across two of them, and its length follows the hours available day by day. Jobs outside the RNCP (job items, no
 // end date when months is 0) work the same way.
+// RNCP work experiences follow each other in the order they are filed in the parcours: each starts at the earliest when
+// the previous one ends, whatever its phase or its date set by hand. Jobs may overlap anything.
+// Whole days, from midnight to midnight whatever the daylight saving time.
+function spanOf(at, days) {
+  const d = dayOf(new Date(at)), start = +d;
+  return { start, end: Number.isFinite(days) ? +new Date(d.getFullYear(), d.getMonth(), d.getDate() + days) : Infinity };
+}
 function contract(s, defStart) {
   const c = proCfg(s), set = fromIso(S.prog?.[s]?.from);
-  const start = +(set ?? defStart);
-  const end = Number(c.months) > 0 ? start + Math.round(c.months * WEEKS_PER_MONTH * 7) * DAY : Infinity;
-  return { slug: s, name: P[s].name, job: !!P[s].job, start, end, cfg: c, cap: proCapacity(c), set: !!set, defStart };
+  const days = Number(c.months) > 0 ? Math.round(c.months * WEEKS_PER_MONTH * 7) : Infinity;
+  return { slug: s, name: P[s].name, job: !!P[s].job, days, ...spanOf(+(set ?? defStart), days), cfg: c, cap: proCapacity(c), set: !!set, defStart };
 }
+const shiftTo = (c, start) => Object.assign(c, spanOf(start, c.days));
 // Hours a week for school at time `t`: each contract running takes away what it leaves less than your usual hours,
 // so two contracts at once add up (never below 0).
 const capAt = (t, contracts, hpw) => Math.max(0, contracts.reduce((cap, c) => (t >= c.start && t < c.end ? cap - Math.max(0, hpw - c.cap) : cap), hpw));
@@ -98,9 +105,22 @@ function workOf(list) {
   return w;
 }
 
+const chained = s => P[s].pro && !P[s].job;
+
 // One entry per phase with XP, levels, load, capacity, duration, dates and advice.
 // comp: slug -> compression factor (< 1: the project is done faster, at more hours a week), from the RNCP goal (goal.js).
 export function timeline(comp = {}) {
+  // A contract set by hand counts from the first phase on, but the ones before it may push it later: start again with
+  // the dates found until they hold (one pass in most cases).
+  let known = {}, r;
+  for (let k = 0; k < 5; k++) {
+    r = layout(comp, known);
+    if (!r.moved) break;
+    known = r.starts;
+  }
+  return r.tl;
+}
+function layout(comp, known) {
   let xp = curXp();
   const t = S.time;
   const start = /^\d{4}-\d{2}$/.test(t.start) ? t.start : "2027-01";
@@ -112,13 +132,29 @@ export function timeline(comp = {}) {
   const maxPts = t.maxPts ?? 5, stock = Math.floor(maxPts / t.evals);
   const nowPts = t.pts === null || t.pts === undefined || t.pts === "" ? null : Math.min(maxPts, Math.max(0, Number(t.pts) || 0));
   let wallet = nowPts ?? maxPts;
-  for (const ph of S.phases) for (const s of ph.items) if (P[s].pro && fromIso(S.prog?.[s]?.from)) contracts.push(contract(s, 0));
+  for (const ph of S.phases) for (const s of ph.items) if (P[s].pro && fromIso(S.prog?.[s]?.from)) {
+    const c = contract(s, 0);
+    if (known[s]) shiftTo(c, known[s]);
+    contracts.push(c);
+  }
+  let prev = null, moved = false; // last work experience placed
   const tl = S.phases.map((ph, i) => {
     const projects = ph.items.filter(s => !P[s].pro);
     // A start date set by hand (ph.from) may leave a gap after the previous phase, but never overlaps it.
     const fixed = fromIso(ph.from);
     const start0 = fixed ? Math.max(cursor, +fixed) : cursor;
-    for (const s of ph.items) if (P[s].pro && !fromIso(S.prog?.[s]?.from)) contracts.push(contract(s, start0));
+    for (const s of ph.items) if (P[s].pro) {
+      let c = contracts.find(c => c.slug === s);
+      const placed = c?.start, set = fromIso(S.prog?.[s]?.from);
+      if (!c) contracts.push(c = contract(s, start0));
+      if (!chained(s)) { c.defStart = start0; continue; }
+      const free = prev ? prev.end : 0, want = +(set ?? start0);
+      c.defStart = Math.max(start0, free);
+      c.after = free > want ? prev.slug : null; // pushed by the one before
+      shiftTo(c, Math.max(want, free));
+      if (placed !== undefined && placed !== c.start) moved = true;
+      prev = c;
+    }
     const own = ph.items.filter(s => P[s].pro).map(s => contracts.find(c => c.slug === s));
     const projH = projects.reduce((a, s) => a + projHours(s), 0);
     const evalH = projects.reduce((a, s) => a + evalHours(s), 0);
@@ -134,7 +170,7 @@ export function timeline(comp = {}) {
     const workSpan = workEnd - start0, tail = last ? evalSpan(workEnd, evalHours(last), contracts) : 0;
     const natural = (workSpan + tail) / DAY;
     const need = natural / 7;
-    const auto = Math.ceil(onlyPro ? Math.max(...own.map(c => endOf(c) - c.start)) / (7 * DAY) : need);
+    const auto = Math.ceil(onlyPro ? (Math.max(...own.map(endOf)) - Math.min(...own.map(c => c.start))) / (7 * DAY) : need);
     // length: set as dates (ph.days, from the calendar or the phase editor), as weeks (ph.weeks), or automatic
     const weeks = ph.days ? ph.days / 7 : ph.weeks || auto;
     const span = ph.days ? ph.days * DAY : Math.round(weeks * 7) * DAY;
@@ -212,7 +248,7 @@ export function timeline(comp = {}) {
     e.across = prj.filter(o => o !== e && o.start < e.end && o.submit > e.submit).map(o => o.slug);
     e.within = prj.filter(o => o !== e && o.submit <= e.start && o.end > e.start).map(o => o.slug); // it starts during theirs
   }
-  return tl;
+  return { tl, moved, starts: Object.fromEntries(contracts.filter(c => c.set).map(c => [c.slug, c.start])) };
 }
 
 // Estimated dates of every planned item, for the calendar and the alumnization rules. A project has
@@ -273,7 +309,7 @@ function placePhase(i, from, factor, contracts, own, comp = {}, pend = { h: 0, u
     cur = Math.max(cur, submit); // the next project starts when this one is turned in (never before the previous ones)
   }
   for (const c of own) out.push({ slug: c.slug, phase: i, kind: "pro", job: c.job, open: !Number.isFinite(c.end), start: new Date(c.start),
-    end: new Date(endOf(c)), cfg: c.cfg, cap: c.cap, estStart: new Date(c.set ? from : c.defStart), setStart: c.set });
+    end: new Date(endOf(c)), cfg: c.cfg, cap: c.cap, estStart: new Date(c.defStart), setStart: c.set, after: c.after });
   return out;
 }
 

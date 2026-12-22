@@ -30,6 +30,7 @@ export const FAQ = [
   ]],
   ["Expériences pro", [
     { q: "Quel effet a un stage ou une alternance ?", a: ["Il réduit tes heures pour l’école, donc allonge les projets faits en même temps. Il compte pour les titres RNCP et met les échéances d’alumnisation en attente."] },
+    { q: "Comment sont fixées les dates de mes stages ?", a: ["Elles suivent l’ordre du parcours : une expérience pro commence avec sa phase, ou à la fin de la précédente si elle n’est pas terminée. Déplace-la ou change sa durée, les dates suivantes se recalculent.", "Dans le calendrier, tu peux la glisser à une autre date. Si elle passe avant une autre, leur ordre change aussi dans le parcours."] },
     { q: "Et un job étudiant ou un CDI hors cursus ?", a: ["Ajoute « Emploi hors RNCP » depuis le catalogue, autant de fois que nécessaire. Il prend des heures, mais ne compte ni pour les titres ni pour l’alumnisation."] },
   ]],
   ["Alumnisation", [

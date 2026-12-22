@@ -2,7 +2,7 @@
   import { fly, fade } from "svelte/transition";
   import { tick } from "svelte";
   import { P, done, fmt, nameOf, teamTxt, TITLES, MEMBER, SHORT, LABEL, CAT_LABEL, THEMES } from "../../lib/catalog.js";
-  import { S, planned, newPhase, renamePhases } from "../../lib/state.svelte.js";
+  import { S, planned, newPhase, moveItem, renamePhases } from "../../lib/state.svelte.js";
   import { M, ui, toast } from "../../lib/model.svelte.js";
   import { issuesFor } from "../../lib/rules.js";
   import { selectNodes, buildGraph, chainOf } from "../../lib/graph.js";
@@ -67,7 +67,7 @@
   }
   function add(slug) {
     if (!S.phases.length) S.phases.push(newPhase());
-    S.phases.at(-1).items.push(slug);
+    moveItem(slug, S.phases.length - 1);
     renamePhases();
     toast(`${P[slug].name} ajouté à ${S.phases.at(-1).name}`);
   }

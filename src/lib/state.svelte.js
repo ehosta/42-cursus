@@ -205,6 +205,7 @@ export function movePhase(from, to) {
   if (from === to || to < 0 || to >= S.phases.length) return;
   const [ph] = S.phases.splice(from, 1);
   S.phases.splice(to, 0, ph);
+  ph.items.forEach(freePro);
   S.phases.forEach(p => { if (/^Phase \d+$/.test(p.name)) p.name = ""; });
   renamePhases();
 }
@@ -219,11 +220,18 @@ export function addJob(phaseIdx, idx = Infinity) {
 }
 export function newPhase() { return { id: uid(), name: "", weeks: null, items: [] }; }
 export function removeItem(slug) { for (const ph of S.phases) ph.items = ph.items.filter(s => s !== slug); }
+// RNCP work experiences in parcours order: their dates follow this order (rules.js).
+export const proOrder = () => planned().filter(s => P[s]?.pro && !P[s].job);
+// Filing a work experience elsewhere in the parcours gives it back its automatic date, from its new place.
+const proPlace = slug => `${phaseIndex()[slug]}:${proOrder().indexOf(slug)}`;
+const freePro = slug => { if (P[slug]?.pro && !P[slug].job && S.prog[slug]?.from) patchProg(slug, { from: null }); };
 export function moveItem(slug, toPhase, toIndex = Infinity) {
+  const place = proPlace(slug);
   removeItem(slug);
   while (toPhase >= S.phases.length) S.phases.push(newPhase());
   const items = S.phases[toPhase].items;
   items.splice(Math.min(toIndex, items.length), 0, slug);
+  if (proPlace(slug) !== place) freePro(slug);
   renamePhases();
 }
 
