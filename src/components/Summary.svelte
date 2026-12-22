@@ -1,10 +1,10 @@
 <script>
   import { FETCHED, LABEL, EVENTS, TITLES, xpOf, lvOf, fmt, nameOf, done } from "../lib/catalog.js";
   import { S, planned, curXp, baseLevel } from "../lib/state.svelte.js";
-  import { M, ui } from "../lib/model.svelte.js";
+  import AlumniPanel from "./AlumniPanel.svelte";
+  import { M, ui, openSettings } from "../lib/model.svelte.js";
   import { gainOf, monthTxt } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
-  const al = $derived(M.alumni);
   const G = $derived(M.goal);
   const weeksBetween = (a, b) => Math.ceil((b - a) / (7 * 864e5));
 
@@ -68,37 +68,11 @@
     {/if}
   </div>
 
-  {#if al}
-    {@const bad = al.deadlines.filter(d => !d.ok && !d.beyond).length + al.gaps.length + (al.overEnd ? 1 : 0)}
-    <details class="panel alumni" open={bad > 0}>
-      <summary>
-        <span class="tn"><b>Alumnisation</b></span>
-        {#if bad}<span class="pill warn">{bad} alerte{bad > 1 ? "s" : ""}</span>{:else}<span class="pill good">dans les temps</span>{/if}
-      </summary>
-      <div class="cats">
-        {#each al.deadlines as d (d.target)}
-          <div class="cat" class:ok={d.ok}>
-            <span class="cn">Niveau {d.target} <small class="muted">avant le {dayTxt(d.date)}</small></span>
-            <span class="v {d.beyond ? 'muted' : d.ok ? 'good' : 'bad'}">{d.beyond ? `après le parcours` : d.ok ? `✓ ${d.reached ? monthTxt(d.reached) : ""}` : `projeté ${d.lv.toFixed(2)}`}</span>
-          </div>
-        {:else}
-          <p class="note">Niveau 17 atteint au départ : plus d’échéance de niveau, seulement la règle des 8 mois et la limite des 4,5 ans.</p>
-        {/each}
-        {#each al.gaps as g}
-          <div class="cat"><span class="cn">8 mois sans XP <small class="muted">limite le {dayTxt(g.limit)}</small></span><span class="v bad">⚠</span></div>
-        {/each}
-        {#if al.end}
-          <div class="cat" class:ok={!al.overEnd}><span class="cn">Limite 4,5 ans <small class="muted">{dayTxt(al.end)}</small></span>
-            <span class="v {al.overEnd ? 'bad' : 'good'}">{al.overEnd ? `parcours fini ${monthTxt(al.planEnd)}` : "✓"}</span></div>
-        {/if}
-      </div>
-      <p class="note">Décompte à partir du {dayTxt(al.ref)}{al.A.pause ? " + 3 mois de pause" : ""} · expériences pro en pause · réglable dans Réglages. Vérifie tes vraies dates sur alumnization.42.fr.</p>
-    </details>
-  {/if}
+  <AlumniPanel />
   {#if !S.tracked.length}
     <div class="panel pick">
       <p>Choisis le ou les titres RNCP que tu vises pour suivre ce qu’il te manque.</p>
-      <button type="button" class="btn primary small" onclick={() => (ui.dialog = "settings")}>Choisir mes titres</button>
+      <button type="button" class="btn primary small" onclick={() => openSettings("goals")}>Choisir mes titres</button>
     </div>
   {/if}
   {#each S.tracked as id, k (id)}

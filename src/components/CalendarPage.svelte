@@ -240,7 +240,7 @@
       <button type="button" aria-pressed={view === "end"} onclick={() => (view = "end")} title="Frise jusqu’à la fin estimée de ton parcours (dernier projet, expérience pro ou phase)">Jusqu’à la fin</button>
       <button type="button" aria-pressed={view === "agenda"} onclick={() => (view = "agenda")}>Agenda</button>
     </div>
-    <button type="button" class="btn small" onclick={exportIcs} title="Fichier .ics à importer dans Google Agenda, Apple Calendrier ou Outlook">Exporter .ics</button>
+    <button type="button" class="btn small" data-tour="ics" onclick={exportIcs} title="Fichier .ics à importer dans Google Agenda, Apple Calendrier ou Outlook">Exporter .ics</button>
   </div>
 
   <div class="filters">
@@ -428,7 +428,7 @@
         <p class="note">Clique sur un événement pour voir ses détails.</p>
       {/if}
       {#if points.length}
-        <div class="legend">
+        <div class="legend" data-tour="points">
           <h4>Points de correction</h4>
           <p class="note">En poche à chaque rendu → après les évals. Plafond : {S.time.maxPts ?? 5}{S.time.pts == null || S.time.pts === "" ? " (départ supposé plein, à régler dans Réglages)" : ""}.</p>
           <ul class="pts">

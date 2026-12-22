@@ -49,13 +49,13 @@ export function events(sched, tl, al) {
     out.push({ id: `ph-${t.i}`, kind: "phase", phase: t.i, start: day(t.from), end: day(t.from),
       title: `Début · ${ph.name}`, short: ph.name, detail: `${Math.round(t.weeks)} sem., niv. ${t.lvStart.toFixed(2)} → ${t.lvEnd.toFixed(2)}` });
   }
-  if (al) {
-    for (const d of al.deadlines) out.push({ id: `lv-${d.target}`, kind: "level", start: day(d.date), end: day(d.date), bad: !d.ok,
-      title: `Niveau ${d.target} requis`, short: `Niv. ${d.target}`, detail: `alumnisation · projeté ${d.lv.toFixed(2)}${d.ok ? "" : " : en retard"}` });
+  if (al && !al.missing) {
+    for (const d of al.deadlines) out.push({ id: `lv-${d.target}`, kind: "level", start: day(d.date), end: day(d.date), bad: !d.ok && !d.beyond, later: d.beyond,
+      title: `Niveau ${d.target} requis`, short: `Niv. ${d.target}`, detail: `alumnisation · projeté ${d.lv.toFixed(2)}${d.ok ? "" : d.beyond ? ", à atteindre après ce parcours" : " : en retard"}${d.byContract ? " · reportée à 60 jours après ton contrat" : ""}` });
     for (const g of al.gaps) out.push({ id: `gap-${+g.limit}`, kind: "gap", slug: g.s, start: day(g.limit), end: day(g.limit), bad: true,
       title: "Règle des 8 mois", short: "8 mois", detail: `aucun projet validé depuis le ${dayTxt(g.from)} (prochain : ${nameOf(g.s)})` });
     if (al.end) out.push({ id: "limit", kind: "limit", start: day(al.end), end: day(al.end), bad: al.overEnd,
-      title: "Limite des 4,5 ans", detail: al.overEnd ? "le parcours la dépasse" : "fin de l’Advanced Core" });
+      title: "Fin des 4,5 ans", detail: al.overEnd ? "le parcours la dépasse" : "fin de l’Advanced Core" });
   }
   // phases first (top lane), then by date, longest first
   return out.sort((a, b) => (b.kind === "phase") - (a.kind === "phase") || a.start - b.start || (b.end - b.start) - (a.end - a.start));

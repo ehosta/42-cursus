@@ -25,7 +25,8 @@ class Model {
 export const M = new Model();
 
 // Small UI bus: toasts, dialogs, drag state.
-export const ui = $state({ toast: "", info: null, dialog: null, drag: null, dragPhase: null, sel: null });
+export const ui = $state({ toast: "", info: null, dialog: null, drag: null, dragPhase: null, sel: null, settingsTab: "profile" });
+export const openSettings = tab => { ui.settingsTab = tab; ui.dialog = "settings"; };
 let timer;
 export function toast(msg) {
   ui.toast = msg;

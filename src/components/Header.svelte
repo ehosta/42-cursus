@@ -1,7 +1,7 @@
 <script>
   import { lvOf } from "../lib/catalog.js";
   import { planned, curXp, baseLevel } from "../lib/state.svelte.js";
-  import { ui } from "../lib/model.svelte.js";
+  import { ui, openSettings } from "../lib/model.svelte.js";
   import { gainOf } from "../lib/rules.js";
   import { route, go } from "../lib/router.svelte.js";
   import logo from "../assets/logo.svg?raw";
@@ -24,6 +24,7 @@
     <button type="button" aria-pressed={route.page === "plan"} onclick={() => go("plan")}>Parcours</button>
     <button type="button" aria-pressed={route.page === "graph"} onclick={() => go("graph")}>Graphe</button>
     <button type="button" aria-pressed={route.page === "calendar"} onclick={() => go("calendar")}>Calendrier</button>
+    <button type="button" aria-pressed={route.page === "help"} onclick={() => go("help")}>Aide</button>
   </nav>
 
   <div class="end">
@@ -33,11 +34,11 @@
         <path d="M3 5.5l1.6 1.6L7.5 4.2M3 11.5l1.6 1.6 2.9-2.9M10.5 6h6.5M10.5 12h6.5M10.5 16.5h4"/></svg>
       À faire{#if urgent}<span class="badge mono">{urgent}</span>{/if}
     </button>
-    <button type="button" class="lvl mono" title="Niveau de départ → niveau projeté (modifiable dans Réglages)" onclick={() => (ui.dialog = "settings")}>
+    <button type="button" class="lvl mono" title="Niveau de départ → niveau projeté (modifiable dans Réglages)" onclick={() => openSettings("profile")}>
       niv. {baseLevel().toFixed(2)} <span aria-hidden="true">→</span> <b>{finalLv.toFixed(2)}</b>
     </button>
-    <button type="button" class="btn" onclick={() => (ui.dialog = "settings")}>Réglages</button>
-    <button type="button" class="btn primary" onclick={() => (ui.dialog = "library")}>Sauvegardes</button>
+    <button type="button" class="btn" data-tour="settings" onclick={() => (ui.dialog = "settings")}>Réglages</button>
+    <button type="button" class="btn primary" data-tour="library" onclick={() => (ui.dialog = "library")}>Sauvegardes</button>
   </div>
 </header>
 

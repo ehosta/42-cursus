@@ -23,10 +23,17 @@ export const DEFAULT_TIME = {
   give: true,         // count the evaluations you give to earn the points
 };
 
-// Alumnization settings: ref = start of the count (Jan 1st 2027 for current students, or your Transcender date),
-// pause = 3-month break first, bonus = bonus evaluations per level (+3 days each), lastXp = date you last earned XP,
-// end = your 4.5-year limit (see alumnization.42.fr).
-export const ALUMNI_DEFAULT = { on: true, ref: "2027-01-01", pause: true, bonus: 0, lastXp: "", end: "" };
+// Alumnization settings (rules in alumnization.js): cc = day the common core was validated ("" = its estimated end when it's
+// in the parcours), lastXp = last validated project, level = level held on January 1st, 2027 (null = projected),
+// bonus = bonus evaluations planned per level, bonusDone = already done. on = false: not concerned (42Next).
+export const ALUMNI_DEFAULT = { on: true, cc: "", lastXp: "", level: null, bonus: 0, bonusDone: 0 };
+// Before dec. 22nd 2026: `ref` (start of the count) and `end` (4.5-year limit) were typed in, both now follow from `cc`.
+function migrateAlumni(a = {}) {
+  const { ref, end, pause, ...rest } = a || {};
+  const out = { ...ALUMNI_DEFAULT, ...rest };
+  if (!out.cc && ref && ref !== "2027-01-01") out.cc = ref;
+  return out;
+}
 
 // Work-experience setup. rhythm: full (temps plein) | part (temps partiel) | weeks (alternance par semaines:
 // companyWeeks en entreprise puis schoolWeeks à l'école). workH: hours a week at the company; schoolH: hours a week
@@ -103,6 +110,7 @@ const blank = () => ({
   name: "Mon parcours",
   level: 0, validated: {}, coreDone: false, tracked: [], mark: 100, dbl: 0,
   marks: {}, pro: {}, prog: {}, goal: NO_GOAL(), time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
+  help: { done: [] }, // guided tours finished
   fav: [], themes: [], hideDone: true, favOnly: false, openOnly: false, hideObsolete: false, catFilter: "", sort: "score", q: "",
   view: "plan", graph: { scope: "all", focus: null, showDone: true, highlight: true, mode: "3d", isolated: true, v: 3 },
   // calendar page: view, event types shown, fixe / relatif, custom number of months, period shown ({ y, m } or null)
@@ -133,7 +141,7 @@ function initial() {
     Object.assign(base, saved, {
       coreDone: base.coreDone,
       time: { ...DEFAULT_TIME, ...(saved.time || {}) },
-      alumni: { ...ALUMNI_DEFAULT, ...(saved.alumni || {}) },
+      alumni: migrateAlumni(saved.alumni),
       // v3: 3D (free flight) becomes the default view once for everyone
       cal: { ...base.cal, ...(saved.cal || {}) },
       graph: saved.graph?.v === 3 ? { ...base.graph, ...saved.graph } : { ...base.graph, ...(saved.graph || {}), mode: "3d", v: 3 },
@@ -272,7 +280,7 @@ export function snapshotPlan() {
 export function applyPlan(data) {
   if (!data || !Array.isArray(data.phases)) throw new Error("Ce fichier ne contient pas de parcours (champ « phases » manquant).");
   // automatic backups also carry the profile (level, validated projects), so a reset can be undone
-  if (data.profile) Object.assign(S, { level: data.profile.level ?? 0, validated: data.profile.validated || {}, coreDone: !!data.profile.coreDone });
+  if (data.profile) Object.assign(S, { level: data.profile.level ?? 0, validated: data.profile.validated || {}, coreDone: !!data.profile.coreDone, ...(data.profile.alumni ? { alumni: migrateAlumni(data.profile.alumni) } : {}) });
   migrateJobs(data);
   const before = data.phases.reduce((a, ph) => a + (ph.items || []).length, 0);
   const phases = cleanPhases(data.phases);
@@ -318,7 +326,7 @@ export function deleteFromLibrary(name) {
 export function backupCurrent() {
   const name = "Sauvegarde auto (avant remplacement)";
   const snap = $state.snapshot(S);
-  const data = { ...snapshotPlan(), name, profile: { level: snap.level, validated: snap.validated, coreDone: snap.coreDone } };
+  const data = { ...snapshotPlan(), name, profile: { level: snap.level, validated: snap.validated, coreDone: snap.coreDone, alumni: snap.alumni } };
   library.items = [data, ...library.items.filter(x => x.name !== name)];
   writeLib();
 }

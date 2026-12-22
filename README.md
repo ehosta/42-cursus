@@ -27,7 +27,9 @@ Une page **Graphe** montre les dépendances entre projets, en 2D ou en 3D, group
 
 ### Ton point de départ
 
-Dans **Réglages** : ton niveau actuel (niveau + %, comme sur l’intra), les projets déjà validés avec leur note, et les titres que tu vises. Aucun titre n’est sélectionné au départ. « Repartir de zéro » remet tout à blanc ; l’état précédent reste dans Sauvegardes.
+La page **Aide** propose des visites guidées sur la vraie app (ce que tu y essaies peut être annulé à la fin), deux démos à manipuler et une FAQ avec recherche.
+
+Les **Réglages** sont en six onglets : Mon profil (niveau actuel, projets déjà validés), Titres et notes, Mon temps, Évaluations, Alumnisation et Repartir de zéro. Aucun titre n’est sélectionné au départ. « Repartir de zéro » remet tout à blanc ; l’état précédent reste dans Sauvegardes.
 
 ### Les titres RNCP
 
@@ -46,7 +48,7 @@ Les projets qui ne comptent pour aucun titre apparaissent avec une teinte diffé
 - **Points de correction** : 5 au maximum en réserve. Indique combien tu en as aujourd’hui : l’app te prévient s’il t’en manque pour tes prochaines soutenances, et dit combien il faudra en gagner pendant chaque phase.
 - **Expériences pro** : stage, CDD, CDI ou alternance, à temps plein, partiel ou en semaines alternées. Les projets de groupe pendant un temps plein sont signalés.
 - **Tension des évaluations** : pour évaluer un projet, il faut avoir validé celui d’avant. L’app compare le nombre d’évaluateurs possibles sur le campus au nombre d’étudiants inscrits dessus, et signale les projets où trouver des évaluations risque d’être long. Sans chiffres, il se base sur la profondeur du projet dans sa branche.
-- **Alumnisation** (règles du 1er janvier 2027) : un niveau tous les 6 mois jusqu’au 17 après 3 mois de pause, un projet validé au moins tous les 8 mois, report pendant les expériences pro, +3 jours par évaluation bonus, limite des 4,5 ans. Chaque phase signale les échéances ratées. À recouper avec [alumnization.42.fr](https://alumnization.42.fr).
+- **Alumnisation** (règles du 1er janvier 2027) : tout part de la date de validation du tronc commun. 3 mois de pause, niveau 10 à 9 mois, puis un niveau tous les 6 mois jusqu’au 17 ; un projet validé au moins tous les 8 mois ; fin 4,5 ans après le tronc commun, sans report possible. Tronc commun validé avant le 1er octobre 2026 : pas de pause, le niveau suivant est dû le 1er juillet 2027, puis un tous les 6 mois. Une expérience pro met en attente les échéances qui tombent pendant le contrat ou dans les 60 jours après ; chaque évaluation bonus ajoute 3 jours. Chaque phase signale les échéances ratées. À recouper avec [alumnization.42.fr](https://alumnization.42.fr).
 
 ## Limites
 

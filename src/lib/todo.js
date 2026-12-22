@@ -28,9 +28,9 @@ export function todo(sched, al, today = day(new Date())) {
         note: e.late ? `${plural(e.late, "jour")} de retard, puis ${plural(n, "évaluation")}` : `d’ici le ${dayTxt(day(e.submit))}, puis ${plural(n, "évaluation")}${e.pts?.earn ? ` · ${plural(e.pts.earn, "point")} à gagner d’ici là` : ""}` });
     }
   }
-  if (al) {
+  if (al && !al.missing) {
     for (const g of al.gaps) out.push({ slug: g.s, date: day(g.limit), kind: "alert", late: true, text: "Valider un projet (règle des 8 mois)", note: `avant le ${dayTxt(day(g.limit))} · prochain prévu : ${nameOf(g.s)}` });
-    for (const d of al.deadlines) if (!d.ok) out.push({ date: day(d.date), kind: "alert", late: true, text: `Atteindre le niveau ${d.target}`, note: `avant le ${dayTxt(day(d.date))} (alumnisation), projeté ${d.lv.toFixed(2)}` });
+    for (const d of al.deadlines) if (!d.ok && !d.beyond) out.push({ date: day(d.date), kind: "alert", late: true, text: `Atteindre le niveau ${d.target}`, note: `avant le ${dayTxt(day(d.date))} (alumnisation), projeté ${d.lv.toFixed(2)}` });
   }
   // overdue first, then by date; steps already past are "now"
   return out.map(x => ({ ...x, now: x.date <= today })).sort((a, b) => (b.late - a.late) || (a.date - b.date));

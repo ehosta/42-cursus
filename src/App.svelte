@@ -1,12 +1,15 @@
 <script>
   import { fly } from "svelte/transition";
   import { S, persist } from "./lib/state.svelte.js";
-  import { ui } from "./lib/model.svelte.js";
+  import { ui, openSettings } from "./lib/model.svelte.js";
   import Header from "./components/Header.svelte";
   import Catalog from "./components/Catalog.svelte";
   import PlanView from "./components/PlanView.svelte";
   import GraphPage from "./components/graph/GraphPage.svelte";
   import CalendarPage from "./components/CalendarPage.svelte";
+  import HelpPage from "./components/HelpPage.svelte";
+  import Tour from "./components/Tour.svelte";
+  import { startTour } from "./lib/tour.svelte.js";
   import { route } from "./lib/router.svelte.js";
   import Summary from "./components/Summary.svelte";
   import Modal from "./components/Modal.svelte";
@@ -25,6 +28,8 @@
   <GraphPage />
 {:else if route.page === "calendar"}
   <CalendarPage />
+{:else if route.page === "help"}
+  <HelpPage />
 {:else}
 <main class="app">
   <Catalog />
@@ -32,7 +37,8 @@
     {#if !Number(S.level) && !Object.keys(S.validated).length && !S.coreDone}
       <div class="welcome">
         <p><b>Pour des projections justes</b>, indique ton niveau actuel et ce que tu as déjà validé.</p>
-        <button type="button" class="btn primary small" onclick={() => (ui.dialog = "settings")}>Renseigner mon profil</button>
+        <span class="wa"><button type="button" class="btn small" onclick={() => startTour("discover")}>Visite guidée</button>
+        <button type="button" class="btn primary small" onclick={() => openSettings("profile")}>Renseigner mon profil</button></span>
       </div>
     {/if}
     <PlanView />
@@ -52,6 +58,8 @@
   <Modal onclose={() => (ui.dialog = null)}><Todo /></Modal>
 {/if}
 
+<Tour />
+
 {#if ui.toast}
   <div class="toast" role="status" transition:fly={{ y: 12, duration: 220 }}>{ui.toast}</div>
 {/if}
@@ -66,6 +74,7 @@
   .welcome { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 12px 16px;
     border-radius: var(--r); background: var(--accent-soft); font-size: 13.5px }
   .welcome p { margin: 0 }
+  .wa { display: flex; gap: 6px }
   @media (max-width: 1099px) { .app { grid-template-columns: minmax(0, 1fr) } }
   .toast {
     position: fixed; left: 50%; translate: -50% 0; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 60;
