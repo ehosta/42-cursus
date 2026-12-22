@@ -5,15 +5,13 @@
   import { S, moveItem, movePhase, renamePhases, addJob } from "../lib/state.svelte.js";
   import { M, ui } from "../lib/model.svelte.js";
   import { monthTxt, rhythmTxt } from "../lib/rules.js";
-  import { alumniAdvice } from "../lib/alumni.js";
+  import { alumniAdvice, dayTxt } from "../lib/alumni.js";
   import { nameOf } from "../lib/catalog.js";
   import PlanItem from "./PlanItem.svelte";
-  import PhaseDates from "./PhaseDates.svelte";
 
   let { ph, i } = $props();
   const info = $derived(M.tl[i]);
   let over = $state(null);
-  let editDates = $state(false);
 
   let phaseOver = $state(false);
   // a phase with contracts shows them in a second column; ph.items keeps them all in one list
@@ -51,9 +49,6 @@
     over = null; mark = null;
     ui.drag = null;
   }
-  const chargeCls = $derived(!info ? "" : info.charge > 1.05 ? "bad" : info.charge > 0.85 ? "warn" : "good");
-  // weeks the phase moved past (or before) its planned end because of dates set by hand, delays or finished projects
-  const shift = $derived(info?.plannedTo ? Math.round((info.workTo - info.plannedTo) / (7 * 864e5)) : 0);
 </script>
 
 <article class="phase" class:work={info?.work} class:full={info?.work?.full} class:phase-over={phaseOver} class:dragging={ui.dragPhase === i}
@@ -67,31 +62,21 @@
     <input class="name" value={ph.name} aria-label="Nom de la phase"
       onchange={e => { ph.name = e.target.value.trim(); renamePhases(); }}>
     {#if info?.work}<span class="pill pro" title="~{Math.round(info.capacity)} h/sem pour l’école">{rhythmTxt(info.work)}</span>{/if}
-    <button type="button" class="dates mono" class:set={info.setFrom || info.setLen} aria-expanded={editDates}
-      title="Du premier début à la dernière fin de ce que contient la phase, expériences pro comprises · cliquer pour changer le début ou la fin"
-      onclick={() => (editDates = !editDates)}>{monthTxt(info.from)} → {monthTxt(info.lastDay)}{#if shift > 0}&nbsp;<b class="late">+{shift} sem.</b>{:else if shift < 0}&nbsp;<b class="early">{shift} sem.</b>{/if} <span aria-hidden="true">{editDates ? "▴" : "✎"}</span></button>
-    <label class="weeks" title="{pros.length ? "Durée des projets de la phase (les expériences pro ont la leur)" : "Durée de la phase"}. Vide = calculée automatiquement.">
-      <input type="number" min="1" max="200" placeholder={info.auto} value={ph.weeks ?? (ph.days ? Math.round(ph.days / 7) : "")}
-        onchange={e => { ph.weeks = Number(e.target.value) > 0 ? Number(e.target.value) : null; delete ph.days; }}> sem.{pros.length && !info.onlyPro ? " projets" : ""}
-    </label>
+    {#if ph.items.length}
+      {@const a = monthTxt(info.from)} {@const b = monthTxt(info.lastDay)}
+      <span class="dates mono" title="Du {dayTxt(info.from)} au {dayTxt(info.lastDay)} : du premier début à la dernière fin de ce que contient la phase. Pour les changer, change celles de ses projets.">{a}{a === b ? "" : ` → ${b}`} · {Math.max(1, Math.round(info.weeks))} sem.</span>
+    {/if}
     <span class="order">
       <button type="button" class="icon-btn" disabled={i === 0} aria-label="Monter la phase" title="Monter la phase" onclick={() => movePhase(i, i - 1)}>↑</button>
       <button type="button" class="icon-btn" disabled={i === S.phases.length - 1} aria-label="Descendre la phase" title="Descendre la phase" onclick={() => movePhase(i, i + 1)}>↓</button>
     </span>
     <button type="button" class="icon-btn del" aria-label="Supprimer la phase" title="Supprimer la phase" onclick={() => { S.phases.splice(i, 1); renamePhases(); }}>✕</button>
   </header>
-  {#if editDates}<PhaseDates {i} compact />{/if}
 
   <div class="stats mono">
     <span><b>+{fmt(info.gain)}</b> XP</span>
     <span>niv. {info.lvStart.toFixed(2)} → <b>{info.lvEnd.toFixed(2)}</b></span>
     <span title="Heures de projet + heures d’évaluation">{fmt(Math.round(info.projH))} h + {fmt(info.evalH)} h évals</span>
-    {#if info.load > 0}
-      <span class="charge {chargeCls}" title="Charge = heures à faire / heures disponibles ({Math.round(info.capacity)} h/sem)">
-        <i style="width:{Math.min(100, (Number.isFinite(info.charge) ? info.charge : 1) * 100)}%"></i>
-        <em>{Number.isFinite(info.charge) ? `${Math.round(info.charge * 100)} %` : "∞"}</em>
-      </span>
-    {/if}
   </div>
 
   {#if alumniAdvice(M.alumni, info, nameOf).length}
@@ -139,23 +124,8 @@
   @supports (field-sizing: content) { .name { field-sizing: content; width: auto; min-width: 5ch; max-width: 26ch } }
   .name:hover, .name:focus { border-color: var(--line); background: var(--surface) }
   .dates { font-size: 12px; color: var(--muted); margin-left: auto }
-  button.dates { border: 0; background: none; padding: 2px 6px; border-radius: 6px; color: inherit; font-size: inherit }
-  button.dates:hover { background: var(--sunk) }
-  button.dates.set { color: var(--accent) }
-  button.dates span { opacity: .6; margin-left: 2px }
-  .dates .late { color: var(--bad); font-weight: 600 }
-  .dates .early { color: var(--good); font-weight: 600 }
-  .weeks { font-size: 12px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center }
-  .weeks input::placeholder { color: var(--faint) }
-  .weeks input { width: 62px; padding: 2px 6px; font-size: 12px }
   .stats { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; color: var(--muted); align-items: center }
   .stats b { color: var(--fg); font-weight: 500 }
-  .charge { position: relative; width: 110px; height: 16px; background: var(--sunk); border-radius: 999px; overflow: hidden; display: inline-block }
-  .charge i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; transition: width .35s var(--ease) }
-  .charge.good i { background: color-mix(in srgb, var(--good) 35%, transparent) }
-  .charge.warn i { background: color-mix(in srgb, var(--warn) 35%, transparent) }
-  .charge.bad i { background: color-mix(in srgb, var(--bad) 40%, transparent) }
-  .charge em { position: relative; font-style: normal; font-size: 11px; padding-left: 8px; color: var(--fg); line-height: 16px }
   .alumni { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 12.5px }
   .alumni li { color: var(--warn); background: var(--warn-bg); border-radius: var(--r-sm); padding: 4px 10px }
   .alumni li.ok { color: var(--good); background: var(--good-bg) }

@@ -9,10 +9,9 @@
   // turn-ins, work experiences, phases and alumnization deadlines. Exportable as .ics.
   import { S } from "../lib/state.svelte.js";
   import DatesEditor from "./DatesEditor.svelte";
-  import PhaseDates from "./PhaseDates.svelte";
   import { isoDay, ptsTxt } from "../lib/rules.js";
   import { patchProg } from "../lib/state.svelte.js";
-  import { fromIso, shiftIso, placeByDate, moveItemDates, setItemEnd, movePhaseDates, phaseOrig, setPhaseDays, layoutNow, startsNow } from "../lib/move.js";
+  import { fromIso, shiftIso, placeByDate, moveItemDates, setItemEnd, layoutNow, startsNow } from "../lib/move.js";
   import { nameOf } from "../lib/catalog.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
   import { events, monthGrid, yearDays, KINDS, groupOf, sameDay, day, addDays, toIcs, icsEvents, evalFrom, inEvals } from "../lib/calendar.js";
@@ -34,9 +33,9 @@
   // its schedule entry (project or work experience), whose dates can be set by hand
   const se = $derived(ev?.slug && ["project", "submit", "pro", "job"].includes(ev.kind) ? M.sched.find(x => x.slug === ev.slug) : null);
 
-  // ---------- drag and drop: move a project / work experience / phase, or drag its right edge to change its end.
+  // ---------- drag and drop: move a project / work experience, or drag its right edge to change its end.
   // Changes apply live while dragging; on drop, a moved item goes to the phase covering its new start date.
-  const DRAGGABLE = ["project", "submit", "pro", "job", "phase"];
+  const DRAGGABLE = ["project", "submit", "pro", "job"]; // the dates of a phase follow from its content
   let drag = null, dragging = $state(false), justDragged = false;
   const daysDiff = (a, b) => Math.round((day(b) - day(a)) / 864e5);
   function dateAt(x, y) {
@@ -53,12 +52,9 @@
     drag = { e, mode, x0: pe.clientX, y0: pe.clientY, track, moved: false, delta: 0, layout: layoutNow(), starts: startsNow() };
     drag.d0 = dateAt(pe.clientX, pe.clientY);
     if (!drag.d0) { drag = null; return; }
-    if (e.kind === "phase") drag.orig = phaseOrig(e.phase);
-    else {
-      const it = M.sched.find(x => x.slug === e.slug);
-      drag.slug = e.slug;
-      drag.orig = { prog: { ...(S.prog[e.slug] || {}) }, startIso: isoDay(it.start), endIso: isoDay(day(new Date(+it.end - 1))) };
-    }
+    const it = M.sched.find(x => x.slug === e.slug);
+    drag.slug = e.slug;
+    drag.orig = { prog: { ...(S.prog[e.slug] || {}) }, startIso: isoDay(it.start), endIso: isoDay(day(new Date(+it.end - 1))) };
     addEventListener("pointermove", onMove);
     addEventListener("pointerup", onUp, { once: true });
   }
@@ -72,10 +68,7 @@
     if (delta === drag.delta) return;
     drag.delta = delta;
     const { e, mode, orig } = drag;
-    if (e.kind === "phase") {
-      if (mode === "end") setPhaseDays(e.phase, orig.days + delta);
-      else movePhaseDates(e.phase, orig, delta);
-    } else if (e.kind === "pro" || e.kind === "job") {
+    if (e.kind === "pro" || e.kind === "job") {
       const from = shiftIso(orig.startIso, delta);
       patchProg(e.slug, { from });
       placeByDate(e.slug, from, drag.layout, drag.starts); // work experiences swap places live
@@ -302,9 +295,8 @@
             <div class="track">
               {#each lane as { t, e } (t.i)}
                 <button type="button" class="bar ph" class:sel={sel?.id === e?.id} style="left:{pct(t.from)}%; width:{Math.max(0.15, pct(t.to) - pct(t.from))}%; --c:{PALETTE[t.i % PALETTE.length]}"
-                  title="{S.phases[t.i].name} · {dayTxt(t.from)} → {dayTxt(t.lastDay)} · glisser pour déplacer, tirer le bord droit pour la durée"
-                  onpointerdown={pe => e && startDrag(pe, e, "move")} onclick={() => e && choose(e)}>{S.phases[t.i].name}<span class="grip-end" role="presentation"
-                  onpointerdown={pe => { pe.stopPropagation(); e && startDrag(pe, e, "end"); }}></span></button>
+                  title="{S.phases[t.i].name} · {dayTxt(t.from)} → {dayTxt(t.lastDay)} · dates calculées d’après son contenu"
+                  onclick={() => e && choose(e)}>{S.phases[t.i].name}</button>
               {/each}
             </div>
           </div>
@@ -428,7 +420,7 @@
               {#if se.across?.length}<p class="muted">Pendant ses évals, tu avances déjà sur {se.across.map(nameOf).join(", ")}.</p>{/if}
             </div>
           {/if}
-          {#if se}<DatesEditor slug={se.slug} stage />{:else if ev.kind === "phase"}<PhaseDates i={ev.phase} />{/if}
+          {#if se}<DatesEditor slug={se.slug} stage />{/if}
           <div class="acts">
             {#if ev.slug}<button type="button" class="btn small" onclick={() => (ui.info = ev.slug)}>Fiche du projet</button>{/if}
             <button type="button" class="btn small ghost" onclick={() => (sel = null)}>Fermer</button>
@@ -551,6 +543,7 @@
 
   /* drag and drop */
   .ev.drag, .bar { cursor: grab; touch-action: none }
+  .bar.ph { cursor: pointer; touch-action: auto }
   .dragging, .dragging * { cursor: grabbing !important; user-select: none }
   .grip-end { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; border-radius: 0 5px 5px 0 }
   .grip-end:hover { background: color-mix(in srgb, var(--c) 60%, transparent) }

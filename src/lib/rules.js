@@ -111,7 +111,7 @@ function workOf(list) {
 
 const chained = s => P[s].pro && !P[s].job;
 
-// One entry per phase with XP, levels, load, capacity, duration, dates and advice.
+// One entry per phase with XP, levels, hours, capacity, dates and advice.
 // comp: slug -> compression factor (< 1: the project is done faster, at more hours a week), from the RNCP goal (goal.js).
 export function timeline(comp = {}) {
   // A contract set by hand counts from the first phase on, but the ones before it may push it later: start again with
@@ -144,9 +144,7 @@ function layout(comp, known) {
   let prev = null, moved = false; // last work experience placed
   const tl = S.phases.map((ph, i) => {
     const projects = ph.items.filter(s => !P[s].pro);
-    // A start date set by hand (ph.from) may leave a gap after the previous phase, but never overlaps it.
-    const fixed = fromIso(ph.from);
-    const start0 = fixed ? Math.max(cursor, +fixed) : cursor;
+    const start0 = cursor; // the dates of a phase only follow from what it contains
     for (const s of ph.items) if (P[s].pro) {
       let c = contracts.find(c => c.slug === s);
       const placed = c?.start, set = fromIso(S.prog?.[s]?.from);
@@ -173,27 +171,17 @@ function layout(comp, known) {
     const workEnd = projects.some(s => projHours(s) > 0) ? advance(start0, compWork, contracts, t.hpw) : start0;
     const workSpan = workEnd - start0, tail = last ? evalSpan(workEnd, evalHours(last), contracts) : 0;
     const natural = (workSpan + tail) / DAY;
-    const need = natural / 7;
-    const auto = Math.ceil(onlyPro ? (Math.max(...own.map(endOf)) - Math.min(...own.map(c => c.start))) / (7 * DAY) : need);
-    // length: set as dates (ph.days, from the calendar or the phase editor), as weeks (ph.weeks), or automatic
-    const weeks = ph.days ? ph.days / 7 : ph.weeks || auto;
-    const span = ph.days ? ph.days * DAY : Math.round(weeks * 7) * DAY;
-    const plannedTo = start0 + span;
-    // the work is stretched (or squeezed) to the planned length, the last evaluations keep theirs
-    const factor = workSpan > 0 && !onlyPro ? Math.max(0.05, (span - tail) / workSpan) : 1;
-    const charge = load === 0 ? 0 : natural >= MAX_DAYS - 1 ? Infinity : workSpan > 0 ? 1 / factor : natural * DAY / span;
     const lvStart = lvOf(xp);
     const gain = ph.items.reduce((a, s) => a + gainOf(s), 0);
     xp += gain;
     // The projects are placed inside (dates set by hand, delays and finished projects included) and the phase ends when
     // the last of them is validated. The next phase starts from the last turn-in, during those evaluations.
-    const sched = placePhase(i, start0, factor, contracts, own, comp, pend);
+    const sched = placePhase(i, start0, contracts, own, comp, pend);
     const ends = sched.filter(e => e.kind === "project").map(e => +e.end);
     // The work: what the phases follow each other by. The dates shown (first, last) wrap everything filed in the phase,
     // contracts included (but not the end of a job without one), so phases can overlap.
     const from = new Date(onlyPro ? Math.min(...own.map(c => c.start)) : start0);
-    const to = new Date(onlyPro ? Math.max(...own.map(endOf)) : ends.length ? Math.max(start0, ...ends) : plannedTo);
-    const estFrom = new Date(cursor), clamped = !!fixed && +fixed < cursor;
+    const to = new Date(onlyPro ? Math.max(...own.map(endOf)) : ends.length ? Math.max(start0, ...ends) : start0);
     if (!onlyPro) cursor = ends.length ? Math.max(start0, ...sched.filter(e => e.kind === "project").map(e => +e.submit)) : +to;
     const first = new Date(sched.length ? Math.min(...sched.map(e => +e.start)) : +from);
     const lastEnd = new Date(sched.length ? Math.max(...sched.map(e => +e.end)) : +to);
@@ -241,10 +229,9 @@ function layout(comp, known) {
     if (squeezed.length) advice.push(`${squeezed.length} projet${squeezed.length > 1 ? "s" : ""} compressé${squeezed.length > 1 ? "s" : ""} pour tenir ton objectif RNCP (${squeezed.map(nameOf).join(", ")}) : il faudra y passer plus d’heures par semaine que prévu.`);
     if (onlyPro) advice.push("Cette phase ne contient que des contrats : ils sont posés à côté des autres phases, qui continuent pendant ce temps au rythme du contrat.");
         if (work && Number(work.workH) + Number(work.schoolH) > 55) advice.push(`${Number(work.workH) + Number(work.schoolH)} h/sem au total (entreprise + école) pendant les semaines de travail : c’est beaucoup sur plusieurs mois, garde du temps de repos.`);
-    if (charge > 1.05 && Number.isFinite(charge)) advice.push(`Surcharge : il faudrait ~${Math.ceil(need)} semaines pour tout finir. Allonge la phase ou retire un projet.`);
-    if (!Number.isFinite(charge)) advice.push(`Aucune heure dispo dans cette phase : déplace les projets.`);
+    if (natural >= MAX_DAYS - 1) advice.push(`Aucune heure dispo dans cette phase : déplace les projets.`);
 
-    return { i, work, during, onlyPro, capacity, projH, evalH, load, need, auto, weeks, charge, lvStart, lvEnd: lvOf(xp), gain, from: first, to: lastEnd, lastDay: dayOf(new Date(Math.max(+first, +lastEnd - 1))), workFrom: from, workTo: to, plannedTo: new Date(onlyPro ? +to : plannedTo), sched, estFrom, setFrom: !!fixed, clamped, setLen: !!(ph.days || ph.weeks), groups, points, have, toEarn, advice };
+    return { i, work, during, onlyPro, capacity, projH, evalH, load, weeks: (lastEnd - first) / (7 * DAY), lvStart, lvEnd: lvOf(xp), gain, from: first, to: lastEnd, lastDay: dayOf(new Date(Math.max(+first, +lastEnd - 1))), workFrom: from, workTo: to, sched, groups, points, have, toEarn, advice };
   });
   // Contracts without an end date (jobs) run to the end of the parcours, two years from now at least.
   const finite = tl.flatMap(t => t.sched.filter(e => !e.open).map(e => +e.end));
@@ -276,11 +263,10 @@ export function planSpan(tl) {
     : { from: tl[0]?.workFrom ?? null, to: tl.at(-1)?.workFrom ?? null };
 }
 export const schedule = tl => tl.flatMap(t => t.sched);
-// Items of phase i from `from` (ms): projects one after the other at the hours available, times `factor` (the phase's
-// planned length over the time the work needs); contracts at their own dates.
+// Items of phase i from `from` (ms): projects one after the other at the hours available; contracts at their own dates.
 // `pend`: evaluations of the project before, still running: { h: hours, until: ms }. The next project starts as soon as the
 // previous one is turned in, so those hours are spent on top of its own work. Carried from one phase to the next.
-function placePhase(i, from, factor, contracts, own, comp = {}, pend = { h: 0, until: 0 }) {
+function placePhase(i, from, contracts, own, comp = {}, pend = { h: 0, until: 0 }) {
   const out = [], hpw = S.time.hpw;
   const projects = S.phases[i].items.filter(s => !P[s].pro);
   let cur = from, k = 0;
@@ -291,7 +277,7 @@ function placePhase(i, from, factor, contracts, own, comp = {}, pend = { h: 0, u
     let start = +(fromIso(pr.from) ?? cur);
     const c = comp[s] ?? 1; // compression for the RNCP goal (the work only: evaluations take the time they take)
     const workH = projHours(s) * c, evalH = evalHours(s), over = start < pend.until ? pend.h : 0;
-    const estSubmit = workH > 0 ? start + (advance(start, workH + over, contracts, hpw) - start) * factor : start;
+    const estSubmit = workH > 0 ? advance(start, workH + over, contracts, hpw) : start;
     const estEnd = Math.max(start + DAY, estSubmit + evalSpan(estSubmit, evalH, contracts));
     const until = fromIso(pr.until);
     let end, submit, auto = false;

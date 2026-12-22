@@ -18,7 +18,6 @@
     evalH: M.tl.reduce((a, t) => a + t.evalH, 0),
     // phases and contracts can overlap: the length is from the first start to the last end
     weeks: (whole.to - whole.from) / (7 * 864e5),
-    over: M.tl.filter(t => t.charge > 1.05).length,
     end: whole.to,
   });
   const maxLv = $derived(Math.max(22, Math.ceil(finalLv) + 1));
@@ -42,7 +41,6 @@
       <div><b class="mono">{totals.end ? monthTxt(totals.end) : "—"}</b><span>fin estimée</span></div>
       <div title="{fmt(totals.projH)} h de projets + {fmt(totals.evalH)} h d’évaluations"><b class="mono">{fmt(totals.projH + totals.evalH)}</b><span>heures</span></div>
     </div>
-    {#if totals.over}<p class="warnline">⚠ {totals.over} phase{totals.over > 1 ? "s" : ""} en surcharge</p>{/if}
     {#if plan.length && !M.pro.ok}<p class="warnline" title="Il faut 2 expériences pro (la 2ᵉ après la 1ʳᵉ), ou une expérience puis une alternance.">⚠ {M.pro.warn || "Expérience pro à placer"}</p>
     {:else if M.pro.warn}<p class="warnline">⚠ {M.pro.warn}</p>{/if}
   </div>

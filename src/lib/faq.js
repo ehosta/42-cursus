@@ -7,7 +7,7 @@ export const FAQ = [
     { q: "Est-ce un outil officiel du 42 ?", a: ["Non. Les projets, l’XP et les durées viennent de l’intra à une date donnée (affichée en bas du Bilan) et ont pu changer depuis. Pour une décision importante, vérifie sur l’intra ou avec ton campus."] },
   ]],
   ["Construire le parcours", [
-    { q: "C’est quoi une phase ?", a: ["Un groupe de projets faits à la suite. La phase suivante commence dès le dernier rendu de la précédente. Tu peux la renommer, la déplacer et lui imposer un début ou une durée."], tour: ["discover", 1] },
+    { q: "C’est quoi une phase ?", a: ["Un groupe de projets faits à la suite. La phase suivante commence dès le dernier rendu de la précédente. Tu peux la renommer et la déplacer.", "Ses dates sont indicatives : elles vont du premier début à la dernière fin de ce qu’elle contient. Pour les changer, change celles de ses projets ou de ses expériences pro."], tour: ["discover", 1] },
     { q: "Puis-je commencer un projet avant d’avoir validé son prérequis ?", a: ["Oui. Un prérequis fixe seulement l’ordre des rendus. L’app te prévient si un projet serait rendu avant son prérequis."], tour: ["build", 4] },
     { q: "Pourquoi une ligne est rouge ou orange ?", a: ["Rouge : quelque chose bloque (prérequis absent, niveau trop bas, contrats incompatibles). Orange : à surveiller (projet de groupe pendant un temps plein, évaluateurs rares…). Le motif est écrit sous la ligne."], tour: ["build", 4] },
     { q: "Le projet va me prendre plus de temps que prévu, comment faire ?", a: ["Monte le « diff. » de sa ligne : ×1,5 ajoute la moitié du temps en plus. Tu peux aussi choisir sa date de fin directement."], tour: ["build", 3] },

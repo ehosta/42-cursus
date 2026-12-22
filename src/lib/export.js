@@ -39,7 +39,7 @@ export function toTxt() {
     `Niveau de départ ${baseLevel().toFixed(2)} · note par défaut ${S.mark} % (100 % max sur les projets sans bonus) · ${S.dbl ? "double comptage autorisé" : "sans double comptage"}`, ""];
   S.phases.forEach((ph, i) => {
     const t = M.tl[i];
-    lines.push(`== ${ph.name} · ${monthTxt(t.from)} → ${monthTxt(t.lastDay)} (${Math.round(t.weeks)} sem., charge ${Number.isFinite(t.charge) ? Math.round(t.charge * 100) : "∞"} %) ==`);
+    lines.push(`== ${ph.name} · ${monthTxt(t.from)} → ${monthTxt(t.lastDay)} (${Math.round(t.weeks)} sem.) ==`);
     r.filter(x => x.i === i + 1).forEach(x => lines.push(`- ${x.name}${x.job ? "" : ` · +${fmt(x.xp)} XP`}${x.mark ? ` (${x.mark} %)` : ""}${x.h ? ` · ${x.h} h` : ""}${x.team ? ` · ${x.team}` : ""}${x.contract ? ` · ${x.contract}` : ""}${x.dates ? ` · ${x.dates}` : ""}${x.job ? "" : ` · niv. ${x.lv}`}${x.cats ? `\n    compte en : ${x.cats}` : ""}${x.issues ? `\n    ⚠ ${x.issues}` : ""}`));
     t.advice.forEach(a => lines.push(`  → ${a}`));
     lines.push("");

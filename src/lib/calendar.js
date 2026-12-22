@@ -47,7 +47,7 @@ export function events(sched, tl, al) {
     if (t.onlyPro) continue; // a phase of contracts only: its contracts are shown on their own track
     const ph = S.phases[t.i];
     out.push({ id: `ph-${t.i}`, kind: "phase", phase: t.i, start: day(t.from), end: day(t.from),
-      title: `Début · ${ph.name}`, short: ph.name, detail: `${Math.round(t.weeks)} sem., niv. ${t.lvStart.toFixed(2)} → ${t.lvEnd.toFixed(2)}` });
+      title: `Début · ${ph.name}`, short: ph.name, detail: `jusqu’au ${dayTxt(t.lastDay)}, d’après son contenu · ${Math.round(t.weeks)} sem., niv. ${t.lvStart.toFixed(2)} → ${t.lvEnd.toFixed(2)}` });
   }
   if (al && !al.missing) {
     for (const d of al.deadlines) out.push({ id: `lv-${d.target}`, kind: "level", start: day(d.date), end: day(d.date), bad: !d.ok && !d.beyond, later: d.beyond,

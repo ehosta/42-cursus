@@ -70,14 +70,12 @@ const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "goal", "mark", "
 // RNCP goal: title id and the date wanted (YYYY-MM-DD), see goal.js
 const NO_GOAL = () => ({ title: "", end: "" });
 
+// (phases used to have a start and a length of their own, `from` / `days` / `weeks`: dropped, their dates are computed)
 function cleanPhases(phases) {
   const seen = new Set();
   return (phases || []).map((ph, i) => ({
     id: ph.id || uid(),
     name: String(ph.name || `Phase ${i + 1}`),
-    weeks: Number(ph.weeks) > 0 ? Number(ph.weeks) : null,
-    ...(/^\d{4}-\d{2}-\d{2}$/.test(ph.from || "") ? { from: ph.from } : {}),
-    ...(Number(ph.days) > 0 ? { days: Math.round(Number(ph.days)) } : {}),
     items: (ph.items || []).filter(s => {
       if (isJobSlug(s)) registerJob(s); // a job item: its catalogue entry is made on the fly
       return P[s] && !P[s].template && !done(s) && !seen.has(s) && seen.add(s);
@@ -97,7 +95,7 @@ const blank = () => ({
   view: "plan", graph: { scope: "all", focus: null, showDone: true, highlight: true, mode: "3d", isolated: true, v: 3 },
   // calendar page: view, event types shown, fixe / relatif, custom number of months, period shown ({ y, m } or null)
   cal: { view: "month", show: {}, rel: false, months: 24, cur: null },
-  phases: [{ id: uid(), name: "Phase 1", weeks: null, items: [] }, { id: uid(), name: "Phase 2", weeks: null, items: [] }],
+  phases: [{ id: uid(), name: "Phase 1", items: [] }, { id: uid(), name: "Phase 2", items: [] }],
 });
 
 function initial() {
@@ -218,7 +216,7 @@ export function addJob(phaseIdx, idx = Infinity) {
   moveItem(slug, phaseIdx, idx);
   return slug;
 }
-export function newPhase() { return { id: uid(), name: "", weeks: null, items: [] }; }
+export function newPhase() { return { id: uid(), name: "", items: [] }; }
 export function removeItem(slug) { for (const ph of S.phases) ph.items = ph.items.filter(s => s !== slug); }
 // RNCP work experiences in parcours order: their dates follow this order (rules.js).
 export const proOrder = () => planned().filter(s => P[s]?.pro && !P[s].job);

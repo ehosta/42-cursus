@@ -61,26 +61,4 @@ export function setItemEnd(slug, iso) {
   else patchProg(slug, { until: iso });
 }
 
-// Phase start / length. Moving a phase moves the dates set by hand on its unfinished projects by the same amount.
-export function patchPhase(i, patch) {
-  const ph = S.phases[i];
-  for (const [k, v] of Object.entries(patch)) { if (v === null || v === undefined || v === "") delete ph[k]; else ph[k] = v; }
-}
-export function movePhaseDates(i, orig, days) {
-  patchPhase(i, { from: shiftIso(orig.fromIso, days) });
-  for (const [slug, pr] of Object.entries(orig.items)) {
-    if (pr.st === "done") continue;
-    const patch = {};
-    if (pr.from) patch.from = shiftIso(pr.from, days);
-    if (pr.until) patch.until = shiftIso(pr.until, days);
-    if (Object.keys(patch).length) patchProg(slug, patch);
-  }
-}
-// What a phase move starts from (to apply moves relative to it while dragging).
-export const phaseOrig = i => ({
-  fromIso: isoDay(M.tl[i].workFrom),
-  days: Math.max(1, Math.round((M.tl[i].plannedTo - M.tl[i].workFrom) / DAY)),
-  items: Object.fromEntries(S.phases[i].items.filter(s => S.prog[s]).map(s => [s, { ...S.prog[s] }])),
-});
-export const setPhaseDays = (i, days) => patchPhase(i, { days: Math.max(1, Math.round(days)), weeks: null });
 export const isPro = s => !!P[s]?.pro;
