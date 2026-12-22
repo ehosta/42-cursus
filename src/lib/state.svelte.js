@@ -39,13 +39,13 @@ function migrateAlumni(a = {}) {
 // left for school projects (evenings / free days; for "weeks", during the company weeks — school weeks give S.time.hpw).
 export const proDefaults = slug => P[slug]?.job
   // a job outside the RNCP: part time by default, no end date (months 0)
-  ? { name: "Emploi", contract: "cdi", rhythm: "part", companyWeeks: 3, schoolWeeks: 1, workH: 21, schoolH: Math.round((S.time.hpw * 2) / 5), months: 0 }
+  ? { name: "Emploi", contract: "cdi", rhythm: "part", companyWeeks: 3, schoolWeeks: 1, workH: 21, schoolH: Math.round((V().time.hpw * 2) / 5), months: 0 }
   : P[slug]?.kind === "alt"
-  ? { contract: "alt", rhythm: "weeks", companyWeeks: 3, schoolWeeks: 1, workH: 35, schoolH: S.time.freeH, months: slug === "pro-alt-2" ? 24 : 12 }
-  : { contract: "stage", rhythm: "full", companyWeeks: 3, schoolWeeks: 1, workH: 35, schoolH: S.time.freeH, months: 6 };
+  ? { contract: "alt", rhythm: "weeks", companyWeeks: 3, schoolWeeks: 1, workH: 35, schoolH: V().time.freeH, months: slug === "pro-alt-2" ? 24 : 12 }
+  : { contract: "stage", rhythm: "full", companyWeeks: 3, schoolWeeks: 1, workH: 35, schoolH: V().time.freeH, months: 6 };
 // Sensible hours when switching rhythm: part time ≈ 3 days at work, the rest for school.
 export const rhythmDefaults = rhythm =>
-  rhythm === "part" ? { workH: 21, schoolH: Math.round((S.time.hpw * 2) / 5) } : { workH: 35, schoolH: S.time.freeH };
+  rhythm === "part" ? { workH: 21, schoolH: Math.round((V().time.hpw * 2) / 5) } : { workH: 35, schoolH: V().time.freeH };
 
 // Jobs used to be set in Réglages (S.jobs, Dec. 2026): they become job items, filed in the first phase at their dates.
 function migrateJobs(d) {
@@ -73,7 +73,7 @@ function rushOf(d) {
   return { now: pctOrNull(d.validated?.[RUSH_SLUG]), goal: hadRush(d) ? pctOrNull(d.marks?.[RUSH_SLUG] ?? d.mark ?? 100) : null };
 }
 // XP still to earn: only the gap between the two marks (the XP of the current one is already in your level)
-export const rushGain = (r = S.rush) => (r?.goal == null ? 0 : Math.max(0, r.goal - (r.now ?? 0)) * RUSH.xp / 100);
+export const rushGain = (r = V().rush) => (r?.goal == null ? 0 : Math.max(0, r.goal - (r.now ?? 0)) * RUSH.xp / 100);
 
 // Fields that make up one "parcours" (what is saved, exported and imported), plus the mark aimed at in the Rushes.
 // The profile (who you are: level, validated projects, alumnization dates…) only goes in a full backup.
@@ -150,6 +150,23 @@ function initial() {
 
 export const S = $state(initial());
 useValidated(() => S);
+// The plan the computations (rules.js, goal.js, alumni.js) read: the state, or a draft while withPlan() runs. A draft is
+// a plain object with the same fields: trying hundreds of them neither touches the state nor redraws anything.
+let draft = null;
+export const V = () => draft ?? S;
+export function withPlan(plan, fn) {
+  draft = plan;
+  try { return fn(); } finally { draft = null; }
+}
+
+// ---------- history (history.svelte.js): the fields it follows, and going back to a copy of them
+export const HISTORY_FIELDS = ["name", "phases", "marks", "pro", "prog", "goal", "mark", "dbl", "tracked", "time", "level", "validated", "coreDone", "alumni", "rush"];
+export const historyCopy = () => JSON.stringify(Object.fromEntries(HISTORY_FIELDS.map(k => [k, S[k]])));
+export function historyRestore(json) {
+  const { phases, ...rest } = JSON.parse(json);
+  Object.assign(S, rest); // validated projects first: cleanPhases() leaves them out
+  S.phases = cleanPhases(phases);
+}
 
 // Start over: everything back to blank (the saved parcours in Sauvegardes stay; the current one is backed up there).
 export function resetAll() {
@@ -181,7 +198,7 @@ export function patchProg(slug, patch) {
 }
 
 // Starting level typed by the user (0–29.99); everything projects from its XP.
-export const baseLevel = () => { const v = Number(S.level); return Number.isFinite(v) ? Math.min(29.99, Math.max(0, v)) : 0; };
+export const baseLevel = () => { const v = Number(V().level); return Number.isFinite(v) ? Math.min(29.99, Math.max(0, v)) : 0; };
 export const curXp = () => xpOf(baseLevel());
 
 export function persist() {
@@ -191,23 +208,23 @@ export function persist() {
 // ---------- plan helpers
 // Mark aimed at: the one typed for the project, else the default mark (work experiences: 100), never above what
 // the project allows (100 % for projects without bonus).
-export const defaultMark = s => Math.min(maxMark(s), P[s]?.pro ? 100 : S.mark);
-export const markOf = s => Math.min(maxMark(s), S.marks[s] ?? defaultMark(s));
+export const defaultMark = s => Math.min(maxMark(s), P[s]?.pro ? 100 : V().mark);
+export const markOf = s => Math.min(maxMark(s), V().marks[s] ?? defaultMark(s));
 export function proCfg(s) {
-  const saved = S.pro[s] || {};
+  const saved = V().pro[s] || {};
   const c = { ...proDefaults(s), ...saved };
   // settings saved before hours were configurable: "N days a week at work"
   if (saved.workDays && saved.workH === undefined && c.rhythm === "part") {
     const d = Math.min(4, Math.max(1, saved.workDays));
     if (c.contract === "alt") Object.assign(c, { rhythm: "weeks", companyWeeks: d, schoolWeeks: 5 - d });
-    else Object.assign(c, { workH: d * 7, schoolH: Math.round((S.time.hpw * (5 - d)) / 5) });
+    else Object.assign(c, { workH: d * 7, schoolH: Math.round((V().time.hpw * (5 - d)) / 5) });
   }
   return c;
 }
-export const planned = () => S.phases.flatMap(ph => ph.items);
+export const planned = () => V().phases.flatMap(ph => ph.items);
 export const phaseIndex = () => {
   const m = {};
-  S.phases.forEach((ph, i) => ph.items.forEach(s => (m[s] = i)));
+  V().phases.forEach((ph, i) => ph.items.forEach(s => (m[s] = i)));
   return m;
 };
 export function renamePhases() {
@@ -284,6 +301,15 @@ export function snapshotPlan() {
 export function snapshotFull() {
   const snap = $state.snapshot(S);
   return { ...snapshotPlan(), profile: Object.fromEntries(PROFILE_FIELDS.map(k => [k, snap[k]])) };
+}
+
+// What goes in a .json file: no setting left over from projects taken out of the parcours, no internal id.
+export function tidyPlan(data) {
+  const kept = new Set(data.phases.flatMap(ph => ph.items));
+  const only = o => Object.fromEntries(Object.entries(o || {}).filter(([s, v]) => kept.has(s) && !(v && typeof v === "object" && !Object.keys(v).length)));
+  const out = { ...data, phases: data.phases.map(({ name, items }) => ({ name, items })), marks: only(data.marks), pro: only(data.pro), prog: only(data.prog) };
+  if (!out.goal?.title && !out.goal?.end) delete out.goal;
+  return out;
 }
 
 export function applyPlan(data) {

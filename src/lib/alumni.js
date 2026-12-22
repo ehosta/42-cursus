@@ -1,7 +1,7 @@
 // Alumnization rules (alumnization.js) applied to the planned timeline: is every level reached in time, is a project
 // validated often enough, does the parcours fit in the 54 months.
 import { P, lvOf } from "./catalog.js";
-import { S, ALUMNI_DEFAULT, curXp } from "./state.svelte.js";
+import { V, ALUMNI_DEFAULT, curXp } from "./state.svelte.js";
 import { gainOf, planSpan } from "./rules.js";
 import { RULES, parseDay, addDays, levelCalendar, xpDeadline } from "./alumnization.js";
 
@@ -11,10 +11,10 @@ const lastDay = e => day(new Date(+e.end - 1));
 
 // null: rules switched off. { missing: true }: the common-core date is needed and can't be guessed.
 export function alumni(tl, baseLevel, sched) {
-  const A = { ...ALUMNI_DEFAULT, ...(S.alumni || {}) };
+  const A = { ...ALUMNI_DEFAULT, ...(V().alumni || {}) };
   if (!A.on) return null;
   // The common core still in the parcours: its estimated end, until the real date is known.
-  const core = S.coreDone ? [] : sched.filter(e => P[e.slug].core);
+  const core = V().coreDone ? [] : sched.filter(e => P[e.slug].core);
   const guessed = core.some(e => /ft_transcendence$/.test(e.slug)) ? new Date(Math.max(...core.map(e => +lastDay(e)))) : null;
   const cc = parseDay(A.cc) || guessed;
   if (!cc) return { missing: true, deadlines: [], gaps: [] };
@@ -31,21 +31,22 @@ export function alumni(tl, baseLevel, sched) {
   const deadlines = cal.milestones.filter(m => m.level > baseLevel).map(m => {
     const lv = levelAt(m.date), ok = lv >= m.level;
     // not reached by the end of the parcours: depends on what comes next
-    return { ...m, target: m.level, lv, ok, reached: ok ? events.find(e => levelAt(e.d) >= m.level)?.d ?? null : null, beyond: !ok && m.date > planEnd };
+    return { ...m, target: m.level, lv, ok, when: events.find(e => levelAt(e.d) >= m.level)?.d ?? null, reached: ok ? events.find(e => levelAt(e.d) >= m.level)?.d ?? null : null, beyond: !ok && m.date > planEnd };
   });
 
   // 8-month rule, from the last project validated or the common core, whichever is later
   const lastXp = parseDay(A.lastXp);
   const first = lastXp && lastXp > cc ? lastXp : cc;
-  const gaps = [];
+  const gaps = [], steps = []; // steps: every validated project with its 8-month limit
   let prev = first;
   for (const e of events.filter(e => e.xp > 0 || e.pro)) {
     if (e.d <= prev) continue;
     const limit = xpDeadline(prev, contracts);
+    steps.push({ to: e.d, limit, s: e.s });
     if (e.d > limit) gaps.push({ from: prev, to: e.d, limit, s: e.s });
     prev = e.d;
   }
-  return { A, cc, guessed: !parseDay(A.cc), regime: cal.regime, breakEnd: cal.breakEnd, dropped: cal.dropped, levelRef, deadlines, gaps, contracts,
+  return { A, cc, guessed: !parseDay(A.cc), regime: cal.regime, breakEnd: cal.breakEnd, dropped: cal.dropped, levelRef, deadlines, gaps, steps, contracts,
     xpFirst: { from: first, limit: xpDeadline(first, contracts) }, xpAfter: { from: prev, limit: xpDeadline(prev, contracts) },
     end: cal.hard, overEnd: planEnd > addDays(cal.hard, 1), planEnd };
 }

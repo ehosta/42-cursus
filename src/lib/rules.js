@@ -1,6 +1,6 @@
 // Pure computations over the state: XP gains, timeline (time + evaluations + work rhythm), prerequisite issues, RNCP evaluation.
 import { P, TITLES, CAT_LABEL, CAMPUS, lvOf, done, doneMark, known, nameOf, isGroup, dateFr, evalTension, maxMark } from "./catalog.js";
-import { S, markOf, proCfg, planned, phaseIndex, curXp, rushGain } from "./state.svelte.js";
+import { V, markOf, proCfg, planned, phaseIndex, curXp, rushGain } from "./state.svelte.js";
 
 export const gainOf = s => (P[s].xp * markOf(s)) / 100;
 // XP at the end of the parcours. The Rushes have no date: they count here, not in the level of each phase.
@@ -12,13 +12,13 @@ const doneXp = s => (P[s].xp * doneMark(s)) / 100;
 //   coef: your own difficulty multiplier on the project hours (1 = the intra estimate)
 //   "done" (finished, on `doneAt`): no hours left, it stays in the plan and the calendar at its real end date
 export const STAGES = { todo: "Pas commencé", wip: "En cours", evals: "Plus que les évals", done: "Terminé" };
-const progOf = s => S.prog?.[s] || {};
+const progOf = s => V().prog?.[s] || {};
 export const stageOf = s => (P[s]?.pro ? "todo" : progOf(s).st || "todo");
 export const coefOf = s => { const c = Number(progOf(s).coef); return Number.isFinite(c) && c > 0 ? c : 1; };
 // Share done, on the scale of the mark: up to 5 % below the best mark (95, or 120 on a project with bonuses).
 export const maxPct = s => maxMark(s) - 5;
 export const pctOf = s => Math.min(maxPct(s), Math.max(0, Number(progOf(s).pct ?? 50) || 0));
-export const evalsLeft = s => (P[s].pro || stageOf(s) === "done" ? 0 : stageOf(s) === "evals" ? Math.min(S.time.evals, Math.max(0, Math.round(Number(progOf(s).left ?? S.time.evals) || 0))) : S.time.evals);
+export const evalsLeft = s => (P[s].pro || stageOf(s) === "done" ? 0 : stageOf(s) === "evals" ? Math.min(V().time.evals, Math.max(0, Math.round(Number(progOf(s).left ?? V().time.evals) || 0))) : V().time.evals);
 // What's left to reach the mark aimed at (100 at least): 100 % done is 4/5 of the way to 125. Never under 5 %.
 const leftOf = s => Math.max(0.05, 1 - pctOf(s) / Math.max(100, markOf(s)));
 // Project hours still to spend: estimate × difficulty, minus what's done.
@@ -27,7 +27,7 @@ export function projHours(s) {
   return st === "evals" || st === "done" ? 0 : st === "wip" ? h * leftOf(s) : h;
 }
 // Hours spent on evaluations still to come: the ones you receive, plus the ones you give to earn the points.
-export const evalHours = s => (P[s].pro ? 0 : (evalsLeft(s) * S.time.evalMin * (S.time.give ? 2 : 1)) / 60);
+export const evalHours = s => (P[s].pro ? 0 : (evalsLeft(s) * V().time.evalMin * (V().time.give ? 2 : 1)) / 60);
 // Correction points forecast of a scheduled project (e.pts), in words.
 export const ptsTxt = e => { const n = e.pts?.need, pl = (k, w) => `${k} ${w}${k > 1 ? "s" : ""}`;
   return !n ? "" : `${pl(n, "point")} de correction à dépenser, ${e.pts.before} en poche${e.pts.earn ? ` : ${pl(e.pts.earn, "correction")} à faire d’ici la fin des évals` : ""}`; };
@@ -39,7 +39,7 @@ export const MAX_WORK_H = 48; // legal weekly maximum in France, all employers t
 export const RHYTHMS = { full: "Temps plein", part: "Temps partiel", weeks: "Semaines alternées" };
 
 // Hours a week left for school projects during a work experience (on average over a work-study cycle).
-export function proCapacity(c, t = S.time) {
+export function proCapacity(c, t = V().time) {
   if (c.rhythm !== "weeks") return Math.max(0, Number(c.schoolH) || 0);
   const cw = Math.max(0, Number(c.companyWeeks) || 0), sw = Math.max(0, Number(c.schoolWeeks) || 0);
   return cw + sw ? (cw * (Number(c.schoolH) || 0) + sw * t.hpw) / (cw + sw) : t.hpw;
@@ -73,7 +73,7 @@ function spanOf(at, days) {
   return { start, end: Number.isFinite(days) ? +new Date(d.getFullYear(), d.getMonth(), d.getDate() + days) : Infinity };
 }
 function contract(s, defStart) {
-  const c = proCfg(s), set = fromIso(S.prog?.[s]?.from);
+  const c = proCfg(s), set = fromIso(V().prog?.[s]?.from);
   const days = Number(c.months) > 0 ? Math.round(c.months * WEEKS_PER_MONTH * 7) : Infinity;
   return { slug: s, name: P[s].name, job: !!P[s].job, days, ...spanOf(+(set ?? defStart), days), cfg: c, cap: proCapacity(c), set: !!set, defStart };
 }
@@ -95,7 +95,7 @@ function advance(from, hours, contracts, hpw) {
 }
 // Length (ms) of the evaluation part of a project turned in at `at`: the days it takes to find and pass the slots
 // (S.time.evalDays), or more when the hours available don't allow it.
-const evalSpan = (at, hours, contracts) => (hours > 0 ? Math.max((S.time.evalDays ?? 4) * DAY, advance(at, hours, contracts, S.time.hpw) - at) : 0);
+const evalSpan = (at, hours, contracts) => (hours > 0 ? Math.max((V().time.evalDays ?? 4) * DAY, advance(at, hours, contracts, V().time.hpw) - at) : 0);
 // Average hours a week available between a and b.
 function avgCap(a, b, contracts, hpw) {
   if (b - a < DAY) return capAt(a, contracts, hpw);
@@ -128,7 +128,7 @@ export function timeline(comp = {}) {
 }
 function layout(comp, known) {
   let xp = curXp();
-  const t = S.time;
+  const t = V().time;
   const start = /^\d{4}-\d{2}$/.test(t.start) ? t.start : "2027-01";
   let cursor = +addWeeks(start, 0);
   // contracts with a start set by hand are known from the start; the others begin with their phase
@@ -138,18 +138,18 @@ function layout(comp, known) {
   const maxPts = t.maxPts ?? 5, stock = Math.floor(maxPts / t.evals);
   const nowPts = t.pts === null || t.pts === undefined || t.pts === "" ? null : Math.min(maxPts, Math.max(0, Number(t.pts) || 0));
   let wallet = nowPts ?? maxPts;
-  for (const ph of S.phases) for (const s of ph.items) if (P[s].pro && fromIso(S.prog?.[s]?.from)) {
+  for (const ph of V().phases) for (const s of ph.items) if (P[s].pro && fromIso(V().prog?.[s]?.from)) {
     const c = contract(s, 0);
     if (known[s]) shiftTo(c, known[s]);
     contracts.push(c);
   }
   let prev = null, moved = false; // last work experience placed
-  const tl = S.phases.map((ph, i) => {
+  const tl = V().phases.map((ph, i) => {
     const projects = ph.items.filter(s => !P[s].pro);
     const start0 = cursor; // the dates of a phase only follow from what it contains
     for (const s of ph.items) if (P[s].pro) {
       let c = contracts.find(c => c.slug === s);
-      const placed = c?.start, set = fromIso(S.prog?.[s]?.from);
+      const placed = c?.start, set = fromIso(V().prog?.[s]?.from);
       if (!c) contracts.push(c = contract(s, start0));
       if (!chained(s)) { c.defStart = start0; continue; }
       const free = prev ? prev.end : 0, want = +(set ?? start0);
@@ -269,11 +269,11 @@ export const schedule = tl => tl.flatMap(t => t.sched);
 // `pend`: evaluations of the project before, still running: { h: hours, until: ms }. The next project starts as soon as the
 // previous one is turned in, so those hours are spent on top of its own work. Carried from one phase to the next.
 function placePhase(i, from, contracts, own, comp = {}, pend = { h: 0, until: 0 }) {
-  const out = [], hpw = S.time.hpw;
-  const projects = S.phases[i].items.filter(s => !P[s].pro);
+  const out = [], hpw = V().time.hpw;
+  const projects = V().phases[i].items.filter(s => !P[s].pro);
   let cur = from, k = 0;
   for (const s of projects) {
-    const pr = S.prog?.[s] || {};
+    const pr = V().prog?.[s] || {};
     const st = stageOf(s), today = +dayOf(new Date());
     const estStart = cur;
     let start = +(fromIso(pr.from) ?? cur);
@@ -351,7 +351,7 @@ export function issuesFor(slug, idx, where, lvStart, phaseInfo, sched = null) {
   for (const g of p.any || []) {
     if (g.of.filter(ok).length < g.min) {
       const opts = g.of.filter(known);
-      out.push({ kind: opts.length ? "bad" : "warn", text: `${g.min} parmi : ${g.of.map(nameOf).join(", ")}`, fix: opts.length > 0 });
+      out.push({ kind: opts.length ? "bad" : "warn", text: `${g.min} parmi : ${[...new Set(g.of.map(nameOf))].join(", ")}`, fix: opts.length > 0 });
     }
   }
   if (p.lvl && lvStart < p.lvl) out.push({ kind: "bad", text: `Niveau ${p.lvl} requis (tu serais ${lvStart.toFixed(2)} au début de la phase).` });
@@ -405,7 +405,7 @@ export function evaluate(titleId) {
   const val = s => (done(s) ? doneXp(s) : gainOf(s));
   const cands = t.cats.map(c => c.slugs.filter(s => pool.has(s)));
   let assign;
-  if (S.dbl) assign = cands;
+  if (V().dbl) assign = cands;
   else {
     const items = [...new Set(cands.flat())];
     const opt = Object.fromEntries(items.map(s => [s, t.cats.map((_, i) => i).filter(i => cands[i].includes(s))]));

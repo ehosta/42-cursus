@@ -1,7 +1,8 @@
 <script>
   import { slide } from "svelte/transition";
   import { lvOf, xpOf, P } from "../lib/catalog.js";
-  import { S, curXp, rushGain, library, saveToLibrary, deleteFromLibrary, applyPlan, parsePlan, snapshotPlan, snapshotFull, backupCurrent } from "../lib/state.svelte.js";
+  import { S, curXp, rushGain, library, saveToLibrary, deleteFromLibrary, applyPlan, parsePlan, snapshotPlan, snapshotFull, tidyPlan, backupCurrent } from "../lib/state.svelte.js";
+  import { say } from "../lib/history.svelte.js";
   import { toast } from "../lib/model.svelte.js";
   import { toTxt, toCsv, download, slugify } from "../lib/export.js";
 
@@ -28,6 +29,7 @@
   }
   function load(item) {
     backupCurrent();
+    say(`« ${item.name} » chargé`);
     const dropped = applyPlan(item);
     name = S.name;
     toast(`« ${item.name} » chargé${dropped ? ` · ${dropped} projet(s) ignoré(s)` : ""}`);
@@ -35,13 +37,14 @@
   async function exportFile(fileName, text, mime) {
     if (!(await download(fileName, text, mime))) shown = { name: fileName, text };
   }
-  const exportJson = (data = snapshotPlan()) => exportFile(`${data.profile ? "sauvegarde" : "parcours"}-${slugify(data.name)}.json`, JSON.stringify(data, null, 2), "application/json");
+  const exportJson = (data = snapshotPlan()) => exportFile(`${data.profile ? "sauvegarde" : "parcours"}-${slugify(data.name)}.json`, JSON.stringify(tidyPlan(data), null, 2), "application/json");
 
   function importText(text) {
     error = "";
     try {
       const data = parsePlan(text);
       backupCurrent();
+      if (Array.isArray(data?.phases)) say(`« ${data.name || "Parcours"} » importé`);
       const dropped = applyPlan(data);
       name = S.name;
       pasted = "";

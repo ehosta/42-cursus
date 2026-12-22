@@ -41,9 +41,11 @@ export const FAQ = [
     { q: "Et si j’atteins un niveau en avance ?", a: ["Tu gardes l’avance : les échéances sont fixées depuis le départ, le temps gagné s’ajoute donc au niveau suivant."] },
     { q: "Que se passe-t-il au niveau 17 ?", a: ["Plus aucune échéance de niveau. Il reste la règle des 8 mois et la fin des 4,5 ans."] },
     { q: "Que change un contrat (stage, alternance, CDI du RNCP) ?", a: ["Une échéance qui tombe pendant le contrat, ou dans les 60 jours après, est vérifiée à la fin de ces 60 jours. Le compteur des 8 mois s’arrête aussi. La fin des 4,5 ans, elle, ne bouge pas."] },
+    { q: "L’app peut-elle trouver un ordre qui tient mes échéances ?", a: ["Oui : « Optimiser » au-dessus du parcours. Tu choisis l’avance que tu veux garder, l’app propose un ordre et tu l’acceptes ou non.", "Elle ne déplace que les projets pas encore commencés et sans date imposée. Tes contrats gardent leurs dates. Si l’ordre ne suffit pas, elle indique combien d’heures par semaine il faudrait."], tour: ["alumni", 3] },
     { q: "À quoi servent les évaluations bonus ?", a: ["Tu corriges sans gagner de point, et ton échéance de niveau recule de 3 jours. Maximum 5 par niveau et 30 en tout, soit 3 mois. Elles ne repoussent ni la règle des 8 mois ni la fin des 4,5 ans."], tab: "alumni" },
   ]],
   ["Mes données", [
+    { q: "Puis-je annuler une modification ?", a: ["Oui, avec les deux flèches au-dessus du parcours et dans le calendrier, ou Ctrl/⌘ + Z. « Historique » liste les 60 dernières modifications : clique sur une étape pour y revenir."], tour: ["save", 2] },
     { q: "Où sont enregistrées mes données ?", a: ["Dans ce navigateur, sur cet appareil. Rien n’est envoyé. Si tu effaces les données du site, elles disparaissent : exporte une sauvegarde complète pour les garder."], tour: ["save", 1] },
     { q: "Comment passer sur un autre ordinateur ?", a: ["Sauvegardes → Sauvegarde complète .json, puis Importer sur l’autre. Le fichier contient le parcours affiché et ton profil. Les autres parcours enregistrés s’exportent un par un, avec leur bouton .json.", "Pour envoyer ton parcours à quelqu’un, choisis plutôt « Parcours seul » : ton niveau et tes projets validés n’y sont pas."], tour: ["save", 1] },
   ]],

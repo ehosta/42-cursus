@@ -8,6 +8,7 @@
   // Global calendar of the parcours (like Google Agenda): month grid or agenda list, with estimated project dates,
   // turn-ins, work experiences, phases and alumnization deadlines. Exportable as .ics.
   import { S } from "../lib/state.svelte.js";
+  import HistoryButtons from "./HistoryButtons.svelte";
   import DatesEditor from "./DatesEditor.svelte";
   import { isoDay, ptsTxt } from "../lib/rules.js";
   import { patchProg } from "../lib/state.svelte.js";
@@ -235,6 +236,7 @@
         <h2>Agenda</h2>
       {/if}
     </div>
+    <HistoryButtons />
     <div class="seg" role="group" aria-label="Vue">
       <button type="button" aria-pressed={view === "month"} onclick={() => (view = "month")}>Mois</button>
       <button type="button" aria-pressed={view === "year"} onclick={() => (view = "year")}>Année</button>

@@ -12,6 +12,8 @@ Tout tourne dans ton navigateur : pas de compte, pas de serveur, tes parcours re
 - **Comparer plusieurs parcours** : ils sont sauvegardés côte à côte, avec export en .txt / .csv / .json (sauvegarde complète avec ton profil, ou parcours seul à partager).
 - **Estimer le temps réel** d’un parcours, évaluations et expériences pro comprises.
 - **Anticiper les blocages** avant qu’ils arrivent : prérequis manquants, projets où les évaluateurs sont rares, échéances d’alumnisation ratées.
+- **Optimiser le rythme** : l’app propose un ordre de projets qui tient les échéances d’alumnisation, sans toucher aux contrats.
+- **Revenir en arrière** : annuler, rétablir et historique des 60 dernières modifications.
 
 ## Comment ça marche
 

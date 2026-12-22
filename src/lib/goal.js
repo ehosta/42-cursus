@@ -2,7 +2,7 @@
 // compressed (done faster, at more hours a week) just as much as needed, down to half their duration at most. You choose
 // per project how much it can be compressed (S.prog[slug].squeeze).
 import { TITLES, xpOf } from "./catalog.js";
-import { S, curXp, rushGain } from "./state.svelte.js";
+import { V, curXp, rushGain } from "./state.svelte.js";
 import { timeline, evaluate, gainOf, stageOf } from "./rules.js";
 
 export const SQUEEZE = { none: "Pas compressible", normal: "Compressible", high: "À compresser en premier" };
@@ -10,7 +10,7 @@ const WEIGHT = { none: 0, normal: 1, high: 2 };
 export const MIN_COMP = 0.5; // a project never takes less than half its estimated duration
 const DAY = 864e5;
 const fromIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T00:00:00`) : null);
-export const squeezeOf = s => (S.prog?.[s]?.squeeze in WEIGHT ? S.prog[s].squeeze : "normal");
+export const squeezeOf = s => (V().prog?.[s]?.squeeze in WEIGHT ? V().prog[s].squeeze : "normal");
 
 // When the title is complete on this timeline: its last counted project, the work experiences, and its level.
 function titleEnd(tl, ev, t) {
@@ -33,7 +33,7 @@ function titleEnd(tl, ev, t) {
 
 export function planWithGoal() {
   const base = timeline();
-  const g = S.goal, t = TITLES.find(x => x.id === g?.title), target0 = fromIso(g?.end);
+  const g = V().goal, t = TITLES.find(x => x.id === g?.title), target0 = fromIso(g?.end);
   if (!t || !target0) return { tl: base, goal: null };
   const target = +target0 + DAY; // the chosen day included
   const ev = evaluate(t.id);

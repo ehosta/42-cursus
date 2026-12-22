@@ -7,6 +7,7 @@
   import { M } from "../lib/model.svelte.js";
   import { RULES, regimeOf, parseDay } from "../lib/alumnization.js";
   import { dayTxt } from "../lib/alumni.js";
+  import { say } from "../lib/history.svelte.js";
   import Setting from "./Setting.svelte";
   import AlumniTrack from "./AlumniTrack.svelte";
 
@@ -22,6 +23,7 @@
   const rows = LEVELS.slice(0, -1).map((xp, lv) => ({ lv, xp, next: LEVELS[lv + 1] - xp }));
   let confirmReset = $state(false);
   function reset() {
+    say("Tout remis à zéro");
     resetAll();
     confirmReset = false;
     ui.dialog = null;

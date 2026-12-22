@@ -16,12 +16,25 @@
   import ProjectInfo from "./components/ProjectInfo.svelte";
   import Settings from "./components/Settings.svelte";
   import Library from "./components/Library.svelte";
+  import Pace from "./components/Pace.svelte";
+  import History from "./components/History.svelte";
+  import { track, undo, redo } from "./lib/history.svelte.js";
+  import { historyCopy } from "./lib/state.svelte.js";
   import Todo from "./components/Todo.svelte";
 
   // Autosave the whole state on every change.
   $effect(() => { JSON.stringify(S); persist(); });
+  // Each change goes to the history.
+  $effect(() => { historyCopy(); track(); });
+  function key(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !["z", "y"].includes(e.key.toLowerCase())) return;
+    if (ui.dialog || ui.info || e.target.closest?.("input, textarea, select, [contenteditable]")) return; // text fields have their own undo
+    e.preventDefault();
+    if (e.shiftKey || e.key.toLowerCase() === "y") redo(); else undo();
+  }
 </script>
 
+<svelte:window onkeydown={key} />
 <Header />
 
 {#if route.page === "graph"}
@@ -54,6 +67,10 @@
   <Modal onclose={() => (ui.dialog = null)} wide><Settings /></Modal>
 {:else if ui.dialog === "library"}
   <Modal onclose={() => (ui.dialog = null)} wide><Library /></Modal>
+{:else if ui.dialog === "pace"}
+  <Modal onclose={() => (ui.dialog = null)} wide><Pace /></Modal>
+{:else if ui.dialog === "history"}
+  <Modal onclose={() => (ui.dialog = null)}><History /></Modal>
 {:else if ui.dialog === "todo"}
   <Modal onclose={() => (ui.dialog = null)}><Todo /></Modal>
 {/if}

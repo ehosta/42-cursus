@@ -2,7 +2,7 @@
   // Alumnization panel of the Bilan: the 54 months at a glance, then what comes next. Without the common-core date it
   // asks for it right there, as nothing can be computed without it.
   import { S } from "../lib/state.svelte.js";
-  import { M, openSettings } from "../lib/model.svelte.js";
+  import { M, ui, openSettings } from "../lib/model.svelte.js";
   import { dayTxt, alumniAlerts } from "../lib/alumni.js";
   import { go } from "../lib/router.svelte.js";
   import AlumniTrack from "./AlumniTrack.svelte";
@@ -39,6 +39,7 @@
           <li><span>Fin des 4,5 ans</span><small>{dayTxt(al.end)}</small><em class={al.overEnd ? "bad" : "good"}>{al.overEnd ? "dépassée" : "✓"}</em></li>
         </ul>
       {/if}
+      {#if bad}<button type="button" class="btn primary small" onclick={() => (ui.dialog = "pace")}>Optimiser le rythme</button>{/if}
       <div class="acts">
         <button type="button" class="btn ghost small" onclick={() => openSettings("alumni")}>Régler</button>
         <button type="button" class="btn ghost small" onclick={() => { go("help"); setTimeout(() => document.getElementById("alumnisation")?.scrollIntoView({ behavior: "smooth" }), 80); }}>Comprendre les règles</button>
