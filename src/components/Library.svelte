@@ -1,7 +1,7 @@
 <script>
   import { slide } from "svelte/transition";
   import { lvOf, P } from "../lib/catalog.js";
-  import { S, curXp, library, saveToLibrary, deleteFromLibrary, applyPlan, parsePlan, snapshotPlan, backupCurrent } from "../lib/state.svelte.js";
+  import { S, curXp, rushGain, library, saveToLibrary, deleteFromLibrary, applyPlan, parsePlan, snapshotPlan, backupCurrent } from "../lib/state.svelte.js";
   import { toast } from "../lib/model.svelte.js";
   import { toTxt, toCsv, download, slugify } from "../lib/export.js";
 
@@ -13,7 +13,7 @@
   const info = item => {
     const items = item.phases.flatMap(ph => ph.items).filter(s => P[s]);
     const pct = s => (item.marks?.[s] ?? (P[s].pro ? 100 : item.mark ?? 100)) / 100;
-    const xp = items.reduce((a, s) => a + P[s].xp * pct(s), curXp());
+    const xp = items.reduce((a, s) => a + P[s].xp * pct(s), curXp() + rushGain());
     return `${items.filter(s => !P[s].pro).length} projets · niv. ${lvOf(xp).toFixed(2)}`;
   };
   const when = iso => (iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "");

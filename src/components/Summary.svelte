@@ -1,16 +1,16 @@
 <script>
   import { FETCHED, LABEL, EVENTS, TITLES, xpOf, lvOf, fmt, nameOf, done } from "../lib/catalog.js";
-  import { S, planned, curXp, baseLevel } from "../lib/state.svelte.js";
+  import { S, planned, curXp, rushGain, baseLevel } from "../lib/state.svelte.js";
   import AlumniPanel from "./AlumniPanel.svelte";
   import { M, ui, openSettings } from "../lib/model.svelte.js";
-  import { gainOf, monthTxt, planSpan } from "../lib/rules.js";
+  import { finalXp as finalXpOf, monthTxt, planSpan } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
   const G = $derived(M.goal);
   const weeksBetween = (a, b) => Math.ceil((b - a) / (7 * 864e5));
 
   const plan = $derived(planned());
-  const gain = $derived(plan.reduce((a, s) => a + gainOf(s), 0));
-  const finalXp = $derived(curXp() + gain);
+  const finalXp = $derived(finalXpOf());
+  const gain = $derived(finalXp - curXp());
   const finalLv = $derived(lvOf(finalXp));
   const whole = $derived(planSpan(M.tl));
   const totals = $derived({
@@ -41,6 +41,7 @@
       <div><b class="mono">{totals.end ? monthTxt(totals.end) : "—"}</b><span>fin estimée</span></div>
       <div title="{fmt(totals.projH)} h de projets + {fmt(totals.evalH)} h d’évaluations"><b class="mono">{fmt(totals.projH + totals.evalH)}</b><span>heures</span></div>
     </div>
+    {#if rushGain() > 0}<p class="note rush">Dont +{fmt(rushGain())} XP de <button type="button" class="lnk" onclick={() => openSettings("goals")}>Rushes</button> ({S.rush.now ?? 0} → {S.rush.goal} %).</p>{/if}
     {#if plan.length && !M.pro.ok}<p class="warnline" title="Il faut 2 expériences pro (la 2ᵉ après la 1ʳᵉ), ou une expérience puis une alternance.">⚠ {M.pro.warn || "Expérience pro à placer"}</p>
     {:else if M.pro.warn}<p class="warnline">⚠ {M.pro.warn}</p>{/if}
   </div>

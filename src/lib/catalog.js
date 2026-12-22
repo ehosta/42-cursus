@@ -32,6 +32,10 @@ const PRO = {
 // Common core (tronc commun): hidden from the dependency graph.
 const CORE = /^(42cursus-)?(libft|ft_printf|get_next_line|push_swap|minishell|born2beroot|so_long|fdf|fract-?ol|pipex|minitalk|philosophers|cub3d|minirt|netpractice|cpp-module-\d+|inception|webserv|ft_irc|ft_transcendence|exam-rank-\d+|42next-exam-rank-\d+|42_collaborative_resume)$/;
 export const P = Object.fromEntries(Object.entries(raw.projects).map(([s, p]) => [s, { ...p, me: LOCAL.projects?.[s] ?? null }]));
+// The Rushes are not a project to plan: one mark that goes up over time, set in the settings (S.rush, state.svelte.js).
+export const RUSH_SLUG = "42cursus-rushes";
+export const RUSH = { xp: P[RUSH_SLUG]?.xp ?? 10000, max: P[RUSH_SLUG]?.bonus?.max ?? 125, me: P[RUSH_SLUG]?.me ?? null };
+delete P[RUSH_SLUG];
 // Only what can still be done on your campus: drop deprecated projects, projects closed to registration and old
 // variants (42next-, old-), unless you already did / started them or they belong to the common core.
 // The data stays in catalog.json, so a project that reopens comes back with the next sync.

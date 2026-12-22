@@ -24,6 +24,7 @@ export const FAQ = [
     { q: "C’est quoi des « évals tendues » ?", a: ["Peu de gens peuvent corriger ce projet, car il faut avoir validé celui d’avant. Prévois plus de temps pour trouver des créneaux. Les chiffres viennent d’un seul campus : prends-les comme un ordre de grandeur."] },
   ]],
   ["Titres RNCP", [
+    { q: "Où sont les Rushes ?", a: ["Dans Réglages → Titres et notes. Donne ta note actuelle et celle que tu vises : l’écart s’ajoute à ton niveau projeté. Comme ils n’ont pas de date, ils ne comptent pas dans le niveau affiché phase par phase."], tab: "goals" },
     { q: "Comment savoir ce qu’il me manque pour un titre ?", a: ["Choisis-le dans Réglages → Titres et notes. Le Bilan affiche alors le niveau, les expériences pro et les projets manquants par catégorie."], tab: "goals" },
     { q: "Que veut dire « compressé » ?", a: ["Tu as fixé une date pour un titre et le parcours finissait trop tard. L’app raccourcit les projets, jusqu’à la moitié de leur durée : il faut donc y passer plus d’heures par semaine. Sur chaque ligne, tu choisis ceux à compresser en premier ou pas du tout."], tour: ["rncp", 2] },
     { q: "Pourquoi un projet ne compte-t-il que dans une catégorie ?", a: ["C’est l’hypothèse prudente. L’app choisit la répartition qui remplit le plus de catégories. Tu peux autoriser le double comptage dans les réglages."], tab: "goals" },

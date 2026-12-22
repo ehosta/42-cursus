@@ -1,9 +1,9 @@
 <script>
   // One place for every setting: who you are, what you aim for, how marks count, how much time you have.
-  import { TITLES, LABEL, LEVELS, lvOf, fmt } from "../lib/catalog.js";
-  import { S, DEFAULT_TIME, curXp, baseLevel, planned, setCoreDone, resetAll } from "../lib/state.svelte.js";
+  import { TITLES, LABEL, LEVELS, RUSH, lvOf, fmt } from "../lib/catalog.js";
+  import { S, DEFAULT_TIME, curXp, baseLevel, rushGain, setCoreDone, resetAll } from "../lib/state.svelte.js";
   import { toast, ui } from "../lib/model.svelte.js";
-  import { gainOf } from "../lib/rules.js";
+  import { finalXp } from "../lib/rules.js";
   import { M } from "../lib/model.svelte.js";
   import { RULES, regimeOf, parseDay } from "../lib/alumnization.js";
   import { dayTxt } from "../lib/alumni.js";
@@ -17,7 +17,7 @@
     const n = Math.min(29, Math.max(0, Math.floor(Number(i) || 0))), q = Math.min(99, Math.max(0, Math.round(Number(p) || 0)));
     S.level = +(n + q / 100).toFixed(2);
   };
-  const finalLv = $derived(lvOf(curXp() + planned().reduce((a, s) => a + gainOf(s), 0)));
+  const finalLv = $derived(lvOf(finalXp()));
   const targets = $derived(new Set(S.tracked.map(id => TITLES.find(t => t.id === id).level)));
   const rows = LEVELS.slice(0, -1).map((xp, lv) => ({ lv, xp, next: LEVELS[lv + 1] - xp }));
   let confirmReset = $state(false);
@@ -109,6 +109,12 @@
       {#snippet hint()}Plus la note est haute, plus le projet rapporte d’XP. Les projets sans bonus restent à 100 %. Tu peux changer la note projet par projet dans le parcours.{/snippet}
       <select bind:value={S.mark}>{#each [100, 105, 110, 115, 120, 125] as m}<option value={m}>{m} %</option>{/each}</select>
     </Setting>
+    <div class="line">
+      <span class="t"><b>Rushes</b><small>Ta note actuelle, puis celle que tu vises ({RUSH.max} % maximum). Seul l’écart rapporte de l’XP : {fmt(RUSH.xp)} XP pour 100 %.
+        {#if S.rush.goal === null}Laisse la note visée vide si tu n’en prévois pas.{:else if rushGain() > 0}<b class="gain">{S.rush.now ?? 0} → {S.rush.goal} % : +{fmt(rushGain())} XP</b>, ajoutés au niveau projeté.{:else}Note visée déjà atteinte : rien à gagner.{/if}</small></span>
+      <span class="lv"><input class="mono" type="number" min="0" max={RUSH.max} step="1" placeholder="0" aria-label="Note actuelle aux Rushes" value={S.rush.now ?? ""} onchange={num(S.rush, "now", 0, RUSH.max, null)}>
+        → <input class="mono" type="number" min="0" max={RUSH.max} step="1" placeholder="—" aria-label="Note visée aux Rushes" value={S.rush.goal ?? ""} onchange={num(S.rush, "goal", 0, RUSH.max, null)}> %</span>
+    </div>
     <Setting name="Un projet peut compter deux fois">
       {#snippet hint()}Certains projets sont dans deux catégories d’un même titre. Décoché (prudent) : chacun ne remplit qu’une catégorie. Coché : il remplit les deux.{/snippet}
       <input type="checkbox" checked={!!S.dbl} onchange={e => (S.dbl = e.target.checked ? 1 : 0)}>
@@ -230,6 +236,7 @@
   nav i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn) }
   @media (max-width: 640px) { .lay { grid-template-columns: minmax(0, 1fr); gap: 12px } nav { display: flex; flex-wrap: wrap } }
   .pane { display: grid; min-width: 0 }
+  small .gain { font-size: inherit; color: var(--accent) }
   .pane > .note { padding-bottom: 12px }
   .line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 20px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line) }
   .line.col { grid-template-columns: 1fr; gap: 10px }

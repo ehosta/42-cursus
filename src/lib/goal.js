@@ -2,7 +2,7 @@
 // compressed (done faster, at more hours a week) just as much as needed, down to half their duration at most. You choose
 // per project how much it can be compressed (S.prog[slug].squeeze).
 import { TITLES, xpOf } from "./catalog.js";
-import { S, curXp } from "./state.svelte.js";
+import { S, curXp, rushGain } from "./state.svelte.js";
 import { timeline, evaluate, gainOf, stageOf } from "./rules.js";
 
 export const SQUEEZE = { none: "Pas compressible", normal: "Compressible", high: "À compresser en premier" };
@@ -24,6 +24,8 @@ function titleEnd(tl, ev, t) {
   if (xp < need) {
     let at = Infinity;
     for (const e of sched.filter(e => !e.job).sort((a, b) => a.end - b.end)) { xp += gainOf(e.slug); if (xp >= need) { at = +e.end; break; } }
+    // the Rushes have no date: when they are needed for the level, count them at the very end
+    if (at === Infinity && xp + rushGain() >= need) at = Math.max(Date.now(), ...sched.filter(e => !e.job).map(e => +e.end));
     end = Math.max(end, at);
   }
   return end;

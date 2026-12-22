@@ -14,6 +14,7 @@
     const q = S.q.trim().toLowerCase(), cf = S.catFilter;
     const inPlan = new Set(planned());
     let l = Object.values(P).filter(p => {
+      if (p.job && !p.template) return false; // jobs already added: only the entry that adds one is listed
       if (p.core) return !S.coreDone && (cf === "" || cf === "*" || cf === "core");
       if (cf === "core") return false;
       if (p.pro) return cf === "pro" || cf === "*" || cf === "" || S.themes.includes("Expérience pro");

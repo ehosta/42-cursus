@@ -1,5 +1,5 @@
 // App state (Svelte 5 runes) + persistence in localStorage + saved parcours library.
-import { P, ME, FETCHED, TITLES, done, xpOf, useValidated, intraValidated, maxMark, isJobSlug, registerJob } from "./catalog.js";
+import { P, ME, FETCHED, TITLES, done, xpOf, useValidated, intraValidated, maxMark, isJobSlug, registerJob, RUSH, RUSH_SLUG } from "./catalog.js";
 
 const KEY = "atelier-parcours-v2";
 const OLD_KEY = "atelier-parcours-v1";
@@ -65,6 +65,16 @@ function migrateJobs(d) {
   delete d.jobs;
 }
 
+// Rushes: current mark and mark aimed at, in % (null: not set). They used to be a project: read what was entered then.
+const pctOrNull = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Math.min(RUSH.max, Math.max(0, Math.round(Number(v)))));
+const hadRush = d => (d.phases || []).some(ph => (ph.items || []).includes(RUSH_SLUG));
+function rushOf(d) {
+  if (d.rush) return { now: pctOrNull(d.rush.now), goal: pctOrNull(d.rush.goal) };
+  return { now: pctOrNull(d.validated?.[RUSH_SLUG]), goal: hadRush(d) ? pctOrNull(d.marks?.[RUSH_SLUG] ?? d.mark ?? 100) : null };
+}
+// XP still to earn: only the gap between the two marks (the XP of the current one is already in your level)
+export const rushGain = () => (S.rush.goal === null ? 0 : Math.max(0, S.rush.goal - (S.rush.now ?? 0)) * RUSH.xp / 100);
+
 // Fields that make up one "parcours" (what is saved, exported and imported).
 const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "goal", "mark", "dbl", "tracked", "time"];
 // RNCP goal: title id and the date wanted (YYYY-MM-DD), see goal.js
@@ -90,6 +100,7 @@ const blank = () => ({
   name: "Mon parcours",
   level: 0, validated: {}, coreDone: false, tracked: [], mark: 100, dbl: 0,
   marks: {}, pro: {}, prog: {}, goal: NO_GOAL(), time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
+  rush: { now: null, goal: null },
   help: { done: [] }, // guided tours finished
   fav: [], themes: [], hideDone: true, favOnly: false, openOnly: false, hideObsolete: false, catFilter: "", sort: "score", q: "",
   view: "plan", graph: { scope: "all", focus: null, showDone: true, highlight: true, mode: "3d", isolated: true, v: 3 },
@@ -112,6 +123,7 @@ function initial() {
     // Following syncs add newly validated intra projects (never removes what was edited by hand).
     if (saved.intraFetched && saved.intraFetched !== FETCHED) {
       for (const [s, m] of Object.entries(intraValidated())) if (!(s in saved.validated)) saved.validated[s] = m;
+      if (RUSH.me?.ok) saved.rush = { ...rushOf(saved), now: RUSH.me.mark || 100 };
       saved.intraFetched = FETCHED;
     }
     // a short-lived "bonus strategy" (dec. 2026) goes back to the default mark
@@ -122,6 +134,7 @@ function initial() {
       coreDone: base.coreDone,
       time: { ...DEFAULT_TIME, ...(saved.time || {}) },
       alumni: migrateAlumni(saved.alumni),
+      rush: rushOf(saved),
       // v3: 3D (free flight) becomes the default view once for everyone
       cal: { ...base.cal, ...(saved.cal || {}) },
       graph: saved.graph?.v === 3 ? { ...base.graph, ...saved.graph } : { ...base.graph, ...(saved.graph || {}), mode: "3d", v: 3 },
@@ -269,6 +282,8 @@ export function applyPlan(data) {
   if (!data || !Array.isArray(data.phases)) throw new Error("Ce fichier ne contient pas de parcours (champ « phases » manquant).");
   // automatic backups also carry the profile (level, validated projects), so a reset can be undone
   if (data.profile) Object.assign(S, { level: data.profile.level ?? 0, validated: data.profile.validated || {}, coreDone: !!data.profile.coreDone, ...(data.profile.alumni ? { alumni: migrateAlumni(data.profile.alumni) } : {}) });
+  if (data.profile) S.rush = rushOf({ ...data, ...data.profile });
+  else if (S.rush.goal === null && hadRush(data)) S.rush.goal = rushOf({ phases: data.phases, marks: data.marks, mark: data.mark }).goal;
   migrateJobs(data);
   const before = data.phases.reduce((a, ph) => a + (ph.items || []).length, 0);
   const phases = cleanPhases(data.phases);
@@ -285,7 +300,7 @@ export function applyPlan(data) {
   if (Array.isArray(data.tracked)) S.tracked = data.tracked.filter(id => TITLES.some(t => t.id === id));
   if (data.time) S.time = { ...DEFAULT_TIME, ...data.time };
   renamePhases();
-  return before - after; // dropped items (unknown or already validated)
+  return before - after - (hadRush(data) ? 1 : 0); // dropped items (unknown or already validated)
 }
 
 export function parsePlan(text) {
@@ -314,7 +329,7 @@ export function deleteFromLibrary(name) {
 export function backupCurrent() {
   const name = "Sauvegarde auto (avant remplacement)";
   const snap = $state.snapshot(S);
-  const data = { ...snapshotPlan(), name, profile: { level: snap.level, validated: snap.validated, coreDone: snap.coreDone, alumni: snap.alumni } };
+  const data = { ...snapshotPlan(), name, profile: { level: snap.level, validated: snap.validated, coreDone: snap.coreDone, alumni: snap.alumni, rush: snap.rush } };
   library.items = [data, ...library.items.filter(x => x.name !== name)];
   writeLib();
 }

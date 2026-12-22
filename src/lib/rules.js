@@ -1,8 +1,10 @@
 // Pure computations over the state: XP gains, timeline (time + evaluations + work rhythm), prerequisite issues, RNCP evaluation.
 import { P, TITLES, CAT_LABEL, CAMPUS, lvOf, done, doneMark, known, nameOf, isGroup, dateFr, evalTension, maxMark } from "./catalog.js";
-import { S, markOf, proCfg, planned, phaseIndex, curXp } from "./state.svelte.js";
+import { S, markOf, proCfg, planned, phaseIndex, curXp, rushGain } from "./state.svelte.js";
 
 export const gainOf = s => (P[s].xp * markOf(s)) / 100;
+// XP at the end of the parcours. The Rushes have no date: they count here, not in the level of each phase.
+export const finalXp = () => curXp() + rushGain() + planned().reduce((a, s) => a + gainOf(s), 0);
 const doneXp = s => (P[s].xp * doneMark(s)) / 100;
 
 // Per-project progress and difficulty, set on each planned project (S.prog[slug]):

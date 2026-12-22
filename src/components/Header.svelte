@@ -1,8 +1,8 @@
 <script>
   import { lvOf } from "../lib/catalog.js";
-  import { planned, curXp, baseLevel } from "../lib/state.svelte.js";
+  import { baseLevel } from "../lib/state.svelte.js";
   import { ui, openSettings } from "../lib/model.svelte.js";
-  import { gainOf } from "../lib/rules.js";
+  import { finalXp } from "../lib/rules.js";
   import { route, go } from "../lib/router.svelte.js";
   import logo from "../assets/logo.svg?raw";
   import { M } from "../lib/model.svelte.js";
@@ -11,7 +11,7 @@
   let hh = $state(60);
   $effect(() => document.documentElement.style.setProperty("--header-h", `${hh}px`));
 
-  const finalLv = $derived(lvOf(curXp() + planned().reduce((a, s) => a + gainOf(s), 0)));
+  const finalLv = $derived(lvOf(finalXp()));
 </script>
 
 <header class="top" bind:clientHeight={hh}>

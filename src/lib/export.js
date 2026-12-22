@@ -1,8 +1,8 @@
 // Text / CSV summaries and file download (uses the artifact "downloads" capability when present).
 import { P, LABEL, lvOf, fmt, nameOf, teamTxt } from "./catalog.js";
-import { S, markOf, proCfg, planned, curXp, baseLevel } from "./state.svelte.js";
+import { S, markOf, proCfg, curXp, rushGain, baseLevel } from "./state.svelte.js";
 import { M } from "./model.svelte.js";
-import { gainOf, issuesFor, monthTxt, CONTRACTS, rhythmTxt } from "./rules.js";
+import { gainOf, finalXp, issuesFor, monthTxt, CONTRACTS, rhythmTxt } from "./rules.js";
 
 const dayFr = d => d.toLocaleDateString("fr-FR");
 // dates of an item, as on the calendar (dates set by hand, delays, finished on…)
@@ -44,7 +44,8 @@ export function toTxt() {
     t.advice.forEach(a => lines.push(`  → ${a}`));
     lines.push("");
   });
-  const finalLv = lvOf(curXp() + planned().reduce((a, s) => a + gainOf(s), 0));
+  const finalLv = lvOf(finalXp());
+  if (rushGain() > 0) lines.push(`Rushes : ${S.rush.now ?? 0} → ${S.rush.goal} % · +${fmt(rushGain())} XP`);
   lines.push(`Niveau projeté : ${finalLv.toFixed(2)}`, "");
   for (const id of S.tracked) {
     const ev = M.evals[id];
