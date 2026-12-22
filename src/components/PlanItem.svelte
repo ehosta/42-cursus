@@ -1,8 +1,8 @@
 <script>
   import { P, fmt, teamTxt, maxMark, bonusTxt } from "../lib/catalog.js";
-  import { S, moveItem, removeItem, addWithPrereqs, proCfg, proDefaults, rhythmDefaults, defaultMark } from "../lib/state.svelte.js";
+  import { S, moveItem, removeItem, addWithPrereqs, proCfg, proDefaults, rhythmDefaults, defaultMark, markOf } from "../lib/state.svelte.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
-  import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, PRO_CONTRACTS, JOB_CONTRACTS, RHYTHMS, STAGES, stageOf, ptsTxt, coefOf, pctOf, evalsLeft, isoDay } from "../lib/rules.js";
+  import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, PRO_CONTRACTS, JOB_CONTRACTS, RHYTHMS, STAGES, stageOf, ptsTxt, coefOf, pctOf, maxPct, evalsLeft, isoDay } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
   import Tags from "./Tags.svelte";
   import DatesEditor from "./DatesEditor.svelte";
@@ -48,7 +48,9 @@
   }
   const numProg = (key, min, max, step = 1) => e => {
     const n = Number(String(e.target.value).replace(",", "."));
-    setProg(key, e.target.value === "" || !Number.isFinite(n) ? null : Math.min(max, Math.max(min, Math.round(n / step) * step)));
+    const v = e.target.value === "" || !Number.isFinite(n) ? null : Math.min(max, Math.max(min, Math.round(n / step) * step));
+    setProg(key, v);
+    if (v !== null) e.target.value = v; // out of range: show the limit even when the stored value doesn't change
   };
 
   function fix() {
@@ -114,8 +116,8 @@
         {#each Object.entries(STAGES) as [k, l]}<option value={k}>{l}</option>{/each}
       </select>
       {#if st === "wip"}
-        <label title="Part du projet déjà faite : seules les heures restantes comptent">
-          <input class="mono" type="number" min="0" max="95" step="5" value={pctOf(slug)} onchange={numProg("pct", 0, 95)}> % fait</label>
+        <label title="Part du projet déjà faite, de 0 à {maxPct(slug)} %{maxPct(slug) > 100 ? " (au-delà de 100 : les bonus)" : ""}. Les heures restantes sont calculées jusqu’à la note visée ({Math.max(100, markOf(slug))} %).">
+          <input class="mono" type="number" min="0" max={maxPct(slug)} step="5" value={pctOf(slug)} onchange={numProg("pct", 0, maxPct(slug))}> % fait</label>
       {:else if st === "evals"}
         <label title="Évaluations qu’il te reste à passer (chacune coûte un point de correction)">
           <input class="mono" type="number" min="0" max={S.time.evals} step="1" value={evalsLeft(slug)} onchange={numProg("left", 0, S.time.evals)}> éval{evalsLeft(slug) > 1 ? "s" : ""} restante{evalsLeft(slug) > 1 ? "s" : ""}</label>

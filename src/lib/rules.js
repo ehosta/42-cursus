@@ -1,5 +1,5 @@
 // Pure computations over the state: XP gains, timeline (time + evaluations + work rhythm), prerequisite issues, RNCP evaluation.
-import { P, TITLES, CAT_LABEL, CAMPUS, lvOf, done, doneMark, known, nameOf, isGroup, dateFr, evalTension } from "./catalog.js";
+import { P, TITLES, CAT_LABEL, CAMPUS, lvOf, done, doneMark, known, nameOf, isGroup, dateFr, evalTension, maxMark } from "./catalog.js";
 import { S, markOf, proCfg, planned, phaseIndex, curXp } from "./state.svelte.js";
 
 export const gainOf = s => (P[s].xp * markOf(s)) / 100;
@@ -13,12 +13,16 @@ export const STAGES = { todo: "Pas commencé", wip: "En cours", evals: "Plus que
 const progOf = s => S.prog?.[s] || {};
 export const stageOf = s => (P[s]?.pro ? "todo" : progOf(s).st || "todo");
 export const coefOf = s => { const c = Number(progOf(s).coef); return Number.isFinite(c) && c > 0 ? c : 1; };
-export const pctOf = s => Math.min(95, Math.max(0, Number(progOf(s).pct ?? 50) || 0));
+// Share done, on the scale of the mark: up to 5 % below the best mark (95, or 120 on a project with bonuses).
+export const maxPct = s => maxMark(s) - 5;
+export const pctOf = s => Math.min(maxPct(s), Math.max(0, Number(progOf(s).pct ?? 50) || 0));
 export const evalsLeft = s => (P[s].pro || stageOf(s) === "done" ? 0 : stageOf(s) === "evals" ? Math.min(S.time.evals, Math.max(0, Math.round(Number(progOf(s).left ?? S.time.evals) || 0))) : S.time.evals);
+// What's left to reach the mark aimed at (100 at least): 100 % done is 4/5 of the way to 125. Never under 5 %.
+const leftOf = s => Math.max(0.05, 1 - pctOf(s) / Math.max(100, markOf(s)));
 // Project hours still to spend: estimate × difficulty, minus what's done.
 export function projHours(s) {
   const h = (P[s].h || 0) * coefOf(s), st = stageOf(s);
-  return st === "evals" || st === "done" ? 0 : st === "wip" ? h * (1 - pctOf(s) / 100) : h;
+  return st === "evals" || st === "done" ? 0 : st === "wip" ? h * leftOf(s) : h;
 }
 // Hours spent on evaluations still to come: the ones you receive, plus the ones you give to earn the points.
 export const evalHours = s => (P[s].pro ? 0 : (evalsLeft(s) * S.time.evalMin * (S.time.give ? 2 : 1)) / 60);
