@@ -7,10 +7,9 @@
 
   function clear() {
     backupCurrent();
-    S.phases = [newPhase(), newPhase()];
+    S.phases = [];
     S.name = "Nouveau parcours";
     S.marks = {}; S.pro = {}; S.prog = {};
-    renamePhases();
     toast("Parcours vidé · l’ancien est dans Sauvegardes");
   }
 </script>
@@ -18,7 +17,7 @@
 <div class="head">
   <div class="title">
     <h2>{S.name}</h2>
-    <p class="note">Glisse les projets du catalogue dans une phase · l’ordre des phases compte pour les prérequis</p>
+    <p class="note">{S.phases.length ? "Glisse les projets du catalogue dans une phase · l’ordre des phases compte pour les prérequis" : "Clique sur + sur un projet du catalogue : sa phase se crée toute seule. Ou ajoute une phase vide ci-dessous."}</p>
   </div>
   <div class="tools">
     <button type="button" class="btn ghost small" onclick={clear}>Vider</button>

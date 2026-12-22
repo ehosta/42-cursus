@@ -7,7 +7,7 @@ import { go } from "./router.svelte.js";
 export const TOURS = [
   { id: "discover", icon: "👋", title: "Faire le tour", time: "1 min", desc: "Les trois colonnes, le calendrier et où trouver quoi.", steps: [
     { page: "plan", sel: ".catalog", title: "Le catalogue", text: "Tous les projets du 42, avec leur XP et leur durée. C’est ici que tu pioches." },
-    { page: "plan", sel: "article.phase", title: "Ton parcours", text: "Les projets se rangent dans des phases, du haut vers le bas : ce que tu fais d’abord est en premier." },
+    { page: "plan", sel: "article.phase", title: "Ton parcours", text: "Les projets se rangent dans des phases, du haut vers le bas : ce que tu fais d’abord est en premier.", none: "Tes projets se rangeront ici, dans des phases. La première se crée toute seule quand tu ajoutes un projet." },
     { page: "plan", sel: ".summary", title: "Le bilan", text: "Le résultat en direct : ton niveau à la fin, la date, tes titres RNCP et tes échéances d’alumnisation. Il change à chaque modification." },
     { page: "calendar", sel: ".cal-page .body > :first-child", title: "Le calendrier", text: "Le même parcours, dans le temps. Une date changée ici change aussi dans le parcours, et inversement." },
     { page: "plan", sel: "[data-tour=settings]", title: "Les réglages", text: "Commence par là : ton niveau, tes heures par semaine et la date de ton tronc commun rendent toutes les estimations justes.", ask: "Ouvre les réglages, puis referme-les.", ok: () => ui.dialog === "settings" },
@@ -43,7 +43,7 @@ export const TOURS = [
     { page: "help", sel: "#alumnisation", title: "Essaie avec d’autres dates", text: "Cette démo applique les règles officielles à des valeurs que tu choisis, sans toucher à ton parcours." },
   ] },
   { id: "save", icon: "💾", title: "Sauvegarder et comparer", time: "30 s", desc: "Plusieurs versions, export et partage.", steps: [
-    { page: "plan", sel: ".center .head .tools", title: "Repartir d’un parcours vide", text: "« Vider » retire tous les projets. Ton parcours est d’abord copié dans Sauvegardes." },
+    { page: "plan", sel: ".center .head .tools", title: "Repartir d’un parcours vide", text: "« Vider » retire tous les projets et toutes les phases. Ton parcours est d’abord copié dans Sauvegardes." },
     { page: "plan", sel: "[data-tour=library]", title: "Sauvegardes", text: "Tout s’enregistre tout seul dans ce navigateur. Ici, tu gardes plusieurs versions et tu exportes en .json pour changer d’ordinateur ou partager.", ask: "Ouvre les sauvegardes.", ok: () => ui.dialog === "library" },
   ] },
 ];
