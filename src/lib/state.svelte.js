@@ -1,4 +1,5 @@
 // App state (Svelte 5 runes) + persistence in localStorage + saved parcours library.
+import { blockOf, freeSpot } from "./links.js";
 import { P, ME, FETCHED, TITLES, done, xpOf, useValidated, intraValidated, maxMark, isJobSlug, registerJob, RUSH, RUSH_SLUG } from "./catalog.js";
 
 const KEY = "atelier-parcours-v2";
@@ -95,7 +96,7 @@ function cleanPhases(phases) {
   }));
 }
 
-// Order locks [a, b] (links.js): known projects only, each pair once.
+// Locks [a, b] (links.js): known projects only, each pair once.
 function cleanLinks(links) {
   const seen = new Set(), ok = s => P[s] && !P[s].pro && !P[s].job;
   return (Array.isArray(links) ? links : []).filter(l => Array.isArray(l) && l.length === 2 && l[0] !== l[1] && l.every(ok) && !seen.has(l.join()) && seen.add(l.join()));
@@ -264,10 +265,14 @@ const proPlace = slug => `${phaseIndex()[slug]}:${proOrder().indexOf(slug)}`;
 const freePro = slug => { if (P[slug]?.pro && !P[slug].job && S.prog[slug]?.from) patchProg(slug, { from: null }); };
 export function moveItem(slug, toPhase, toIndex = Infinity) {
   const place = proPlace(slug);
-  removeItem(slug);
+  // locked projects move together, and nothing gets in between two of them
+  const block = P[slug]?.pro ? [slug] : blockOf(slug);
   while (toPhase >= S.phases.length) S.phases.push(newPhase());
+  const next = S.phases[toPhase].items.filter(s => s !== slug).slice(Math.min(toIndex, 1e6)).find(s => !block.includes(s));
+  block.forEach(removeItem);
   const items = S.phases[toPhase].items;
-  items.splice(Math.min(toIndex, items.length), 0, slug);
+  const at = next ? items.indexOf(next) : items.length;
+  items.splice(P[slug]?.pro ? at : freeSpot(items, at), 0, ...block);
   if (proPlace(slug) !== place) freePro(slug);
   renamePhases();
 }

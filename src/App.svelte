@@ -1,7 +1,7 @@
 <script>
   import { fly } from "svelte/transition";
-  import { S, persist } from "./lib/state.svelte.js";
-  import { ui, openSettings } from "./lib/model.svelte.js";
+  import { S, persist, patchProg } from "./lib/state.svelte.js";
+  import { M, ui, toast, openSettings } from "./lib/model.svelte.js";
   import Header from "./components/Header.svelte";
   import Catalog from "./components/Catalog.svelte";
   import PlanView from "./components/PlanView.svelte";
@@ -20,10 +20,20 @@
   import History from "./components/History.svelte";
   import { track, undo, redo } from "./lib/history.svelte.js";
   import { historyCopy } from "./lib/state.svelte.js";
+  import { pruneLinks, clash } from "./lib/links.js";
+  import { nameOf } from "./lib/catalog.js";
   import Todo from "./components/Todo.svelte";
 
   // Autosave the whole state on every change.
   $effect(() => { JSON.stringify(S); persist(); });
+  // Locked projects stay together: locks of projects gone, dates set by hand that fall between two of them.
+  $effect(() => pruneLinks());
+  $effect(() => {
+    const s = S.links.length ? clash(M.sched) : null;
+    if (!s) return;
+    patchProg(s, { from: null });
+    toast(`${nameOf(s)} : date de début retirée, elle séparait des projets cadenassés`);
+  });
   // Each change goes to the history.
   $effect(() => { historyCopy(); track(); });
   function key(e) {

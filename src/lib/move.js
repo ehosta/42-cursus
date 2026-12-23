@@ -3,6 +3,7 @@
 // projects whose dates were set by hand with it.
 import { P } from "./catalog.js";
 import { S, patchProg, moveItem, renamePhases, proOrder } from "./state.svelte.js";
+import { blockOf } from "./links.js";
 import { M } from "./model.svelte.js";
 import { isoDay } from "./rules.js";
 
@@ -20,9 +21,12 @@ function phaseAt(d, layout = layoutNow()) {
   return i >= 0 ? i : +d < layout[0].from ? 0 : layout.length - 1;
 }
 
-// Put the items of a phase in date order (`starts`: start date of each item, ms).
-function sortPhase(i, starts) {
-  S.phases[i].items = [...S.phases[i].items].sort((a, b) => (starts[a] ?? 0) - (starts[b] ?? 0));
+// Put the items of a phase in date order (`starts`: start date of each item, ms). A block of locked projects goes by the
+// date of the project being moved, or of its first one.
+function sortPhase(i, starts, slug) {
+  const at = s => { const b = blockOf(s); return starts[b.includes(slug) ? slug : b[0]] ?? 0; };
+  const items = S.phases[i].items, key = Object.fromEntries(items.map(s => [s, at(s)])), pos = Object.fromEntries(items.map((s, k) => [s, items.indexOf(blockOf(s)[0]) * 1e3 + k]));
+  S.phases[i].items = [...items].sort((a, b) => key[a] - key[b] || pos[a] - pos[b]);
 }
 
 // A work experience now starts on `d`: those filed in the parcours swap places to be in date order, as their dates
@@ -44,7 +48,7 @@ export function placeByDate(slug, iso, layout, starts0) {
   const starts = { ...(starts0 || startsNow()), [slug]: +d };
   const target = phaseAt(d, layout);
   if (target !== M.where[slug]) { moveItem(slug, target); renamePhases(); }
-  sortPhase(target, starts);
+  sortPhase(target, starts, slug);
 }
 
 // Move a project (or work experience) by `days` from its original settings `orig` (S.prog entry and start date).

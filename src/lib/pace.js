@@ -1,13 +1,13 @@
 // Pace optimizer: another order for the projects so that the alumnization deadlines hold (levels, a project every 8
 // months, 54 months), with some margin. Only projects move, from one project slot of the parcours to another: phases keep
 // their size, work experiences and jobs keep their dates, and a project already started, finished or with a date set by
-// hand stays where it is. The order locks (links.js) that hold today still hold in the proposal. Nothing is applied here: optimize() returns a proposal, applyPace() writes it.
+// hand stays where it is. Projects locked together (links.js) move as one block. Nothing is applied here: optimize() returns a proposal, applyPace() writes it.
 import { P, nameOf, isGroup } from "./catalog.js";
 import { S, V, withPlan, patchProg, baseLevel, phaseIndex, HISTORY_FIELDS } from "./state.svelte.js";
 import { timeline, schedule, issuesFor, isoDay } from "./rules.js";
 import { planWithGoal } from "./goal.js";
 import { alumni } from "./alumni.js";
-import { activeLinks, brokenLinks, linkKey } from "./links.js";
+import { blocks, blockOf, follows } from "./links.js";
 
 const DAY = 864e5;
 export const MAX_HPW = 60; // no more hours a week than that are suggested
@@ -28,7 +28,7 @@ function look(plan) {
     let bad = 0;
     for (const t of tl) for (const e of t.sched) bad += issuesFor(e.slug, t.i, where, t.lvStart, t, sched).filter(i => i.kind === "bad" && !i.squeeze).length;
     if (goal && !goal.fits) bad += 1;
-    return { tl, sched, al, checks, bad, broken: brokenLinks(plan, sched).map(linkKey), group: sched.filter(e => e.kind === "project" && e.work?.full && isGroup(P[e.slug])).length };
+    return { tl, sched, al, checks, bad, group: sched.filter(e => e.kind === "project" && e.work?.full && isGroup(P[e.slug])).length };
   });
 }
 // Projects out of the order they had: all but the longest run still in order.
@@ -54,17 +54,24 @@ export function optimize({ margin = 30, budget = 2000 } = {}) {
   const plan = planCopy(), base = look(plan);
   if (!base.al || base.al.missing) return { base, missing: true };
   const fixed = s => { const g = plan.prog[s] || {}; return P[s].pro || (g.st && g.st !== "todo") || g.from || g.until; };
-  // order locks: those that hold today can't be broken, the others are put back in order if possible
-  const links = activeLinks(plan), held = links.map(linkKey).filter(k => !base.broken.includes(k));
-  const breaks = v => v.broken.filter(k => held.includes(k)).length;
+  // locked projects: one block, that stays put when one of them does
+  const tied = blocks(plan.links), stays = s => blockOf(s, plan.links).some(fixed);
   // project slots that can swap their content
-  const slots = plan.phases.flatMap((ph, i) => ph.items.map((s, k) => ({ i, k, s }))).filter(x => !fixed(x.s));
-  const first = slots.map(x => x.s);
+  const slots = plan.phases.flatMap((ph, i) => ph.items.map((s, k) => ({ i, k, s }))).filter(x => !stays(x.s));
+  const first = slots.map(x => x.s).filter(s => blockOf(s, plan.links)[0] === s).map(s => blockOf(s, plan.links)); // blocks, in order
   // contracts pinned at their current dates while trying
   const starts = Object.fromEntries(base.sched.filter(e => e.kind === "pro").map(e => [e.slug, isoDay(e.start)]));
   const build = (order, pins, hpw = plan.time.hpw) => {
     const phases = plan.phases.map(ph => ({ ...ph, items: [...ph.items] }));
-    slots.forEach((x, n) => (phases[x.i].items[x.k] = order[n]));
+    const flat = order.flat();
+    slots.forEach((x, n) => (phases[x.i].items[x.k] = flat[n]));
+    // a block cut by the end of a phase, or by a project that stays: the rest of it joins its first project
+    for (const b of tied) if (b.some((s, n) => n && !follows(phases.map(ph => ph.items), b[n - 1], s))) {
+      const rest = b.slice(1);
+      for (const ph of phases) ph.items = ph.items.filter(s => !rest.includes(s));
+      const ph = phases.find(p => p.items.includes(b[0]));
+      ph.items.splice(ph.items.indexOf(b[0]) + 1, 0, ...rest);
+    }
     const prog = { ...plan.prog };
     for (const s of pins) prog[s] = { ...prog[s], from: starts[s] };
     return { ...plan, phases, prog, time: { ...plan.time, hpw } };
@@ -79,7 +86,7 @@ export function optimize({ margin = 30, budget = 2000 } = {}) {
   const scoreOf = order => {
     const v = look(build(order, all));
     const short = v.checks.reduce((a, c) => a + (c.slack === null || c.gone ? 0 : Math.max(0, margin - Math.max(0, c.slack))), 0);
-    return [breaks(v) * 1e6 + v.bad * 1e3 + v.broken.length, missedOf(v), lateOf(v), Math.max(0, v.group - base.group), short, movedOf(first, order).length];
+    return [v.bad, missedOf(v), lateOf(v), Math.max(0, v.group - base.group), short, movedOf(first.flat(), order.flat()).length];
   };
   const less = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
   const t0 = performance.now();
@@ -102,8 +109,9 @@ export function optimize({ margin = 30, budget = 2000 } = {}) {
   let best = climb(first, t0 + budget * 0.6);
   // still short, or a prerequisite out of order: start again from the projects that bring the most XP an hour (prerequisites first)
   if (best.sc[0] || best.sc[1] || best.sc[4]) {
-    const rate = s => P[s].xp / Math.max(1, P[s].h || 1), left = new Set(first), order = [];
-    const ready = s => [...(P[s].all || []), ...(P[s].any || []).flatMap(g => g.of)].every(r => !left.has(r) || r === s) && links.every(([a, b]) => b !== s || !left.has(a));
+    const sum = (b, k) => b.reduce((a, s) => a + (P[s][k] || 0), 0), rate = b => sum(b, "xp") / Math.max(1, sum(b, "h"));
+    const left = new Set(first), todo = r => [...left].some(b => b.includes(r)), order = [];
+    const ready = b => b.flatMap(s => [...(P[s].all || []), ...(P[s].any || []).flatMap(g => g.of)]).every(r => b.includes(r) || !todo(r));
     while (left.size) {
       const free = [...left].filter(ready), s = (free.length ? free : [...left]).sort((a, b) => rate(b) - rate(a))[0];
       order.push(s); left.delete(s);
@@ -118,7 +126,6 @@ export function optimize({ margin = 30, budget = 2000 } = {}) {
   const drift = pins => look(build(best.order, pins)).sched.filter(e => e.kind === "pro" && isoDay(e.start) !== starts[e.slug]).map(e => e.slug);
   let pins = [];
   for (let k = 0; k < 4; k++) { const d = drift(pins).filter(s => !pins.includes(s)); if (!d.length) break; pins = [...pins, ...d]; }
-  if (breaks(look(build(best.order, pins)))) pins = all;
   const after = look(build(best.order, pins));
   // what the order can't fix, more hours a week may
   let hours = null;
@@ -126,16 +133,16 @@ export function optimize({ margin = 30, budget = 2000 } = {}) {
     // with the contracts at their dates; or, when that leaves too long without a project, following the parcours
     for (const keep of [all, []]) {
       const v = look(build(best.order, keep, h));
-      if (!lateOf(v) && !breaks(v) && v.bad <= Math.max(base.bad, after.bad)) { hours = { hpw: h, view: v, pins: keep, shifts: !keep.length && all.length > 0 }; break; }
+      if (!lateOf(v) && v.bad <= Math.max(base.bad, after.bad)) { hours = { hpw: h, view: v, pins: keep, shifts: !keep.length && all.length > 0 }; break; }
     }
     if (hours) break;
   }
   const place = pl => Object.fromEntries(pl.phases.flatMap((ph, i) => ph.items.map(s => [s, i])));
   const w0 = place(plan), w1 = place(build(best.order, pins)), end = (v, s) => v.sched.find(e => e.slug === s)?.end;
   const lastDay = d => new Date(+d - 1);
-  const moved = movedOf(first, best.order).map(s => ({ s, name: nameOf(s), from: plan.phases[w0[s]].name, to: plan.phases[w1[s]].name,
+  const moved = movedOf(first.flat(), best.order.flat()).map(s => ({ s, name: nameOf(s), from: plan.phases[w0[s]].name, to: plan.phases[w1[s]].name,
     was: lastDay(end(base, s)), now: lastDay(end(after, s)) }));
-  return { base, after, links: links.length, tried: seen.size, gone: base.checks.some(c => c.gone), moved, hours, late: lateOf(base), left: lateOf(after), pins, starts, hpw: plan.time.hpw, fixed: base.sched.filter(e => e.kind === "project").length - slots.length,
+  return { base, after, tried: seen.size, gone: base.checks.some(c => c.gone), moved, hours, late: lateOf(base), left: lateOf(after), pins, starts, hpw: plan.time.hpw, fixed: base.sched.filter(e => e.kind === "project").length - slots.length,
     phases: build(best.order, pins).phases.map(ph => ph.items) };
 }
 // Deadlines shown side by side: the levels, the tightest 8-month step, the 54 months.

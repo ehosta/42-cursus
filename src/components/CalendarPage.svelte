@@ -13,6 +13,7 @@
   import { isoDay, ptsTxt } from "../lib/rules.js";
   import { patchProg } from "../lib/state.svelte.js";
   import { fromIso, shiftIso, placeByDate, moveItemDates, setItemEnd, layoutNow, startsNow } from "../lib/move.js";
+  import { leadOf } from "../lib/links.js";
   import { nameOf, LABEL } from "../lib/catalog.js";
   import { M, ui, toast } from "../lib/model.svelte.js";
   import { events, monthGrid, yearDays, KINDS, groupOf, sameDay, day, addDays, toIcs, icsEvents, evalFrom, inEvals } from "../lib/calendar.js";
@@ -53,9 +54,10 @@
     drag = { e, mode, x0: pe.clientX, y0: pe.clientY, track, moved: false, delta: 0, layout: layoutNow(), starts: startsNow() };
     drag.d0 = dateAt(pe.clientX, pe.clientY);
     if (!drag.d0) { drag = null; return; }
-    const it = M.sched.find(x => x.slug === e.slug);
-    drag.slug = e.slug;
-    drag.orig = { prog: { ...(S.prog[e.slug] || {}) }, startIso: isoDay(it.start), endIso: isoDay(day(new Date(+it.end - 1))) };
+    // locked projects move together: the first one gets the date
+    const slug = drag.slug = mode === "move" && (e.kind === "project" || e.kind === "submit") ? leadOf(e.slug) : e.slug;
+    const it = M.sched.find(x => x.slug === slug);
+    drag.orig = { prog: { ...(S.prog[slug] || {}) }, startIso: isoDay(it.start), endIso: isoDay(day(new Date(+it.end - 1))) };
     addEventListener("pointermove", onMove);
     addEventListener("pointerup", onUp, { once: true });
   }
@@ -77,7 +79,7 @@
     else if (mode === "end") {
       const end = shiftIso(orig.endIso, delta);
       setItemEnd(e.slug, end < orig.startIso ? orig.startIso : end);
-    } else moveItemDates(e.slug, orig, delta);
+    } else moveItemDates(drag.slug, orig, delta);
   }
   function onUp() {
     removeEventListener("pointermove", onMove);

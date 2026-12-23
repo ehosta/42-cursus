@@ -2,6 +2,7 @@
   // Dates of a planned project or work experience, shared by the calendar card and the Parcours cards: start date,
   // planned end (earlier = shortened, later = late) or "terminé le", and optionally the progress stage.
   import { S, patchProg } from "../lib/state.svelte.js";
+  import { leadOf, blockOf } from "../lib/links.js";
   import { nameOf } from "../lib/catalog.js";
   import { M } from "../lib/model.svelte.js";
   import { isoDay, STAGES } from "../lib/rules.js";
@@ -10,6 +11,8 @@
 
   let { slug, stage = false, compact = false } = $props();
   const se = $derived(M.sched.find(x => x.slug === slug));
+  // locked behind another project: starts when that one ends
+  const tied = $derived(se?.kind === "project" && leadOf(slug) !== slug ? blockOf(slug)[blockOf(slug).indexOf(slug) - 1] : null);
   const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const lastIncl = d => day(new Date(+d - 1));
   const today = day(new Date());
@@ -28,8 +31,9 @@
 {#if se}
   <div class="dates" class:compact>
     <label><span>Début</span>
-      <input type="date" value={isoDay(se.start)} onchange={e => setStart(e.target.value)}></label>
-    <p class="est">{#if se.setStart}estimé : {dayTxt(se.estStart)}
+      <input type="date" value={isoDay(se.start)} disabled={!!tied} onchange={e => setStart(e.target.value)}></label>
+    <p class="est">{#if tied}suit directement {nameOf(tied)} (cadenas)
+      {:else if se.setStart}estimé : {dayTxt(se.estStart)}
         <button type="button" class="reset" onclick={() => setStart("")}>remettre</button>
       {:else}date estimée{/if}</p>
     {#if se.kind === "project" && se.done}
