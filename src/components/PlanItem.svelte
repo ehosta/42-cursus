@@ -4,14 +4,19 @@
   import { M, ui, toast } from "../lib/model.svelte.js";
   import { gainOf, evalHours, projHours, issuesFor, proCapacity, CONTRACTS, PRO_CONTRACTS, JOB_CONTRACTS, RHYTHMS, STAGES, stageOf, ptsTxt, coefOf, pctOf, maxPct, evalsLeft, isoDay } from "../lib/rules.js";
   import { dayTxt } from "../lib/alumni.js";
+  import { activeLinks, brokenLinks, removeLink } from "../lib/links.js";
+  import Lock from "./Lock.svelte";
   import Tags from "./Tags.svelte";
   import DatesEditor from "./DatesEditor.svelte";
   import { SQUEEZE, squeezeOf } from "../lib/goal.js";
 
-  let { slug, i, lvStart } = $props();
+  let { slug, i, lvStart, prev } = $props();
   const p = $derived(P[slug]);
   const issues = $derived(issuesFor(slug, i, M.where, lvStart, M.tl[i], M.sched));
-  const level = $derived(issues.some(x => x.kind === "bad") ? "bad" : issues.length ? "warn" : "");
+  // order locks: projects this one stays after; the padlock drawn between two cards already says it for the previous one
+  const broken = $derived(brokenLinks(S, M.sched).filter(l => l[1] === slug).map(l => l[0]));
+  const locks = $derived(activeLinks().filter(l => l[1] === slug && (l[0] !== prev || broken.includes(l[0]))).map(l => l[0]));
+  const level = $derived(issues.some(x => x.kind === "bad") ? "bad" : issues.length || broken.length ? "warn" : "");
   const cfg = $derived(p.pro ? proCfg(slug) : null);
   const custom = $derived(S.marks[slug] !== undefined); // emptying the field goes back to the default mark
 
@@ -149,6 +154,14 @@
     {#if editDates}<DatesEditor {slug} compact />{/if}
   {/if}
 
+  {#if locks.length}
+    <ul class="locks">
+      {#each locks as a (a)}
+        <li class:broken={broken.includes(a)}><Lock /> <span>{broken.includes(a) ? `devrait passer après ${P[a].name}` : `après ${P[a].name}`}</span>
+          <button type="button" aria-label="Retirer le cadenas : {P[a].name} avant {p.name}" title="Retirer le cadenas" onclick={() => removeLink(a, slug)}>✕</button></li>
+      {/each}
+    </ul>
+  {/if}
   <Tags {slug} />
 
   {#if issues.length}
@@ -167,6 +180,9 @@
 </div>
 
 <style>
+  .locks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11.5px; color: var(--accent) }
+  .locks li { display: inline-flex; align-items: center; gap: 4px } .locks li.broken { color: var(--warn) }
+  .locks button { border: 0; background: none; padding: 0 4px; color: var(--muted); font-size: 11px }
   .squeeze { font-size: 11.5px; padding: 2px 4px; max-width: 150px }
   .squeeze.on { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)) }
   .sq { font-size: 11.5px; color: var(--warn); font-weight: 600 }

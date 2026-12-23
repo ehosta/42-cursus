@@ -3,10 +3,12 @@
   import { scale } from "svelte/transition";
   import { P, fmt } from "../lib/catalog.js";
   import { S, moveItem, movePhase, renamePhases, addJob } from "../lib/state.svelte.js";
-  import { M, ui } from "../lib/model.svelte.js";
+  import { M, ui, toast } from "../lib/model.svelte.js";
   import { monthTxt, rhythmTxt } from "../lib/rules.js";
   import { alumniAdvice, dayTxt } from "../lib/alumni.js";
   import { nameOf } from "../lib/catalog.js";
+  import { hasLink, addLink, removeLink } from "../lib/links.js";
+  import Lock from "./Lock.svelte";
   import PlanItem from "./PlanItem.svelte";
 
   let { ph, i } = $props();
@@ -18,6 +20,11 @@
   const pros = $derived(ph.items.filter(s => P[s].pro));
   const cols = $derived(pros.length ? [{ id: "prj", name: "Projets", items: ph.items.filter(s => !P[s].pro) }, { id: "pro", name: "Expériences pro", items: pros }]
     : [{ id: "all", items: ph.items }]);
+  // lock or unlock the order of two projects that follow each other
+  function lock(a, b) {
+    if (hasLink(a, b)) removeLink(a, b);
+    else { const err = addLink(a, b); if (err) toast(err); }
+  }
   let mark = $state(null); // card the dragged item goes next to: { slug, after }
   function dragOver(e) {
     if (ui.dragPhase !== null) { e.preventDefault(); phaseOver = ui.dragPhase !== i; return; }
@@ -92,9 +99,15 @@
       {#each cols as c (c.id)}
         <div class="col" role="list" aria-label={c.name}>
           {#if c.name}<h4>{c.name}</h4>{/if}
-          {#each c.items as slug (slug)}
+          {#each c.items as slug, k (slug)}
+            {@const next = c.items[k + 1]}
             <div animate:flip={{ duration: 220 }} in:scale={{ start: 0.96, duration: 180 }} class="slot" class:before={mark?.slug === slug && !mark.after} class:after={mark?.slug === slug && mark.after}>
-              <PlanItem {slug} {i} lvStart={info.lvStart} />
+              <PlanItem {slug} {i} lvStart={info.lvStart} prev={c.items[k - 1]} />
+              {#if next && !P[slug].pro && !P[next].pro && !hasLink(next, slug)}
+                {@const on = hasLink(slug, next)}
+                <button type="button" class="lock" class:on aria-pressed={on} onclick={() => lock(slug, next)} aria-label="Cadenasser l’ordre : {nameOf(slug)} avant {nameOf(next)}"
+                  title={on ? `Ordre cadenassé : l’optimiseur garde ${nameOf(slug)} avant ${nameOf(next)}. Cliquer pour libérer.` : `Cadenasser : l’optimiseur gardera ${nameOf(slug)} avant ${nameOf(next)}`}><Lock open={!on} /></button>
+              {/if}
             </div>
           {:else}
             <p class="empty">Glisse des projets ici</p>
@@ -142,5 +155,12 @@
   .slot.before::before, .slot.after::after { content: ""; position: absolute; left: 6px; right: 6px; height: 3px; border-radius: 3px; background: var(--accent); z-index: 1 }
   .slot.before::before { top: -5px }
   .slot.after::after { bottom: -5px }
+  /* on the seam between two cards */
+  .lock { position: absolute; left: 50%; bottom: -14px; translate: -50% 0; z-index: 2; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted); opacity: 0; transition: opacity .15s }
+  .slot:hover > .lock, .lock:focus-visible, .lock.on { opacity: 1 }
+  .lock:hover { color: var(--accent); border-color: var(--accent) }
+  .lock.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--accent-soft) }
+  @media (hover: none) { .lock { opacity: .75 } }
   .empty { margin: 0; align-self: center; text-align: center; color: var(--faint); font-size: 13px; padding: 14px 0 }
 </style>

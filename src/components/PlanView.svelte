@@ -10,7 +10,7 @@
     backupCurrent();
     S.phases = [];
     S.name = "Nouveau parcours";
-    S.marks = {}; S.pro = {}; S.prog = {};
+    S.marks = {}; S.pro = {}; S.prog = {}; S.links = [];
     toast("Parcours vidé · l’ancien est dans Sauvegardes");
   }
 </script>

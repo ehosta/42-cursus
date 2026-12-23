@@ -2,6 +2,7 @@
 import { P, LABEL, SHORT, lvOf, fmt, nameOf, teamTxt } from "./catalog.js";
 import { S, markOf, proCfg, curXp, rushGain, baseLevel } from "./state.svelte.js";
 import { M } from "./model.svelte.js";
+import { activeLinks } from "./links.js";
 import { gainOf, finalXp, issuesFor, planSpan, CONTRACTS, rhythmTxt, stageOf, pctOf, evalsLeft, coefOf } from "./rules.js";
 
 const dayFr = d => d.toLocaleDateString("fr-FR");
@@ -40,6 +41,7 @@ export function toTxt() {
   lines.push(S.name, "=".repeat(S.name.length), `Exporté le ${dayFr(new Date())}`, "", `Niveau : ${dec(baseLevel())} → ${dec(last)}`);
   if (r.length) { const w = planSpan(M.tl); lines.push(`Durée : ${dayFr(w.from)} → ${dayFr(new Date(+w.to - 1))}`); }
   if (rushGain() > 0) lines.push(`Rushes : ${S.rush.now ?? 0} → ${S.rush.goal} % (+${fmt(rushGain())} XP)`);
+  if (activeLinks().length) lines.push(`Ordre cadenassé : ${activeLinks().map(([a, b]) => `${nameOf(a)} → ${nameOf(b)}`).join(", ")}`);
   if (M.goal) lines.push(`Objectif : ${LABEL[M.goal.title].join(" · ")} avant le ${dayFr(M.goal.target)}, ${M.goal.fits ? `tenu${M.goal.squeezed ? ` en compressant ${s1(M.goal.squeezed, "projet")}` : ""}` : "impossible à tenir"}`);
   S.phases.forEach((ph, i) => {
     const t = M.tl[i];

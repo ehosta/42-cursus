@@ -40,7 +40,7 @@ export const TOURS = [
     { page: "plan", sel: ".summary .alumni", title: "Tes échéances", text: "La barre couvre les 4,5 ans après ton tronc commun. Chaque carré est un niveau à atteindre : vert si ton parcours y arrive à temps, rouge sinon.", none: "Le panneau est masqué : la vérification est désactivée dans Réglages → Alumnisation." },
     { page: "calendar", sel: ".cal-page .body > :first-child", title: "Dans le calendrier", text: "Les échéances y sont aussi, marquées ◆. Le ⚠ signale celles que ton parcours ne tient pas." },
     { page: "help", sel: "#alumnisation", title: "Essaie avec d’autres dates", text: "Cette démo applique les règles officielles à des valeurs que tu choisis, sans toucher à ton parcours." },
-    { page: "plan", sel: "[data-tour=pace]", title: "Optimiser le rythme", text: "L’app cherche un ordre de projets qui tient les échéances, sans toucher à tes contrats. Rien ne change tant que tu n’as pas accepté.", none: "Le bouton « Optimiser » apparaît ici dès que ton parcours contient un projet." },
+    { page: "plan", sel: "[data-tour=pace]", title: "Optimiser le rythme", text: "L’app cherche un ordre de projets qui tient les échéances, sans toucher à tes contrats ni aux ordres que tu as cadenassés. Rien ne change tant que tu n’as pas accepté.", none: "Le bouton « Optimiser » apparaît ici dès que ton parcours contient un projet." },
   ] },
   { id: "save", icon: "💾", title: "Sauvegarder et comparer", time: "30 s", desc: "Plusieurs versions, export et partage.", steps: [
     { page: "plan", sel: ".center .head .tools", title: "Repartir d’un parcours vide", text: "« Vider » retire tous les projets et toutes les phases. Ton parcours est d’abord copié dans Sauvegardes." },

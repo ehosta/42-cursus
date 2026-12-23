@@ -78,7 +78,7 @@ export const rushGain = (r = V().rush) => (r?.goal == null ? 0 : Math.max(0, r.g
 // Fields that make up one "parcours" (what is saved, exported and imported), plus the mark aimed at in the Rushes.
 // The profile (who you are: level, validated projects, alumnization dates…) only goes in a full backup.
 const PROFILE_FIELDS = ["level", "validated", "coreDone", "alumni", "rush", "fav"];
-const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "goal", "mark", "dbl", "tracked", "time"];
+const PLAN_FIELDS = ["name", "phases", "marks", "pro", "prog", "goal", "mark", "dbl", "tracked", "time", "links"];
 // RNCP goal: title id and the date wanted (YYYY-MM-DD), see goal.js
 const NO_GOAL = () => ({ title: "", end: "" });
 
@@ -95,13 +95,19 @@ function cleanPhases(phases) {
   }));
 }
 
+// Order locks [a, b] (links.js): known projects only, each pair once.
+function cleanLinks(links) {
+  const seen = new Set(), ok = s => P[s] && !P[s].pro && !P[s].job;
+  return (Array.isArray(links) ? links : []).filter(l => Array.isArray(l) && l.length === 2 && l[0] !== l[1] && l.every(ok) && !seen.has(l.join()) && seen.add(l.join()));
+}
+
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
 // A blank profile: no level, nothing validated, no title aimed at, an empty parcours.
 const blank = () => ({
   name: "Mon parcours",
   level: 0, validated: {}, coreDone: false, tracked: [], mark: 100, dbl: 0,
-  marks: {}, pro: {}, prog: {}, goal: NO_GOAL(), time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
+  marks: {}, pro: {}, prog: {}, links: [], goal: NO_GOAL(), time: { ...DEFAULT_TIME }, alumni: { ...ALUMNI_DEFAULT },
   rush: { now: null, goal: null },
   help: { done: [] }, // guided tours finished
   fav: [], themes: [], hideDone: true, favOnly: false, openOnly: false, hideObsolete: false, catFilter: "", sort: "score", q: "",
@@ -141,7 +147,7 @@ function initial() {
       cal: { ...base.cal, ...(saved.cal || {}) },
       graph: saved.graph?.v === 3 ? { ...base.graph, ...saved.graph } : { ...base.graph, ...(saved.graph || {}), mode: "3d", v: 3 },
       marks: saved.marks || {}, pro: saved.pro || {}, prog: saved.prog || {}, goal: { ...NO_GOAL(), ...(saved.goal || {}) },
-      phases: cleanPhases(saved.phases),
+      phases: cleanPhases(saved.phases), links: cleanLinks(saved.links),
     });
     delete base.example;
   }
@@ -160,11 +166,12 @@ export function withPlan(plan, fn) {
 }
 
 // ---------- history (history.svelte.js): the fields it follows, and going back to a copy of them
-export const HISTORY_FIELDS = ["name", "phases", "marks", "pro", "prog", "goal", "mark", "dbl", "tracked", "time", "level", "validated", "coreDone", "alumni", "rush"];
-export const historyCopy = () => JSON.stringify(Object.fromEntries(HISTORY_FIELDS.map(k => [k, S[k]])));
+export const HISTORY_FIELDS = ["name", "phases", "marks", "pro", "prog", "goal", "mark", "dbl", "tracked", "time", "level", "validated", "coreDone", "alumni", "rush", "links"];
+// (no locks: left out, so that copies made before they existed read the same)
+export const historyCopy = () => JSON.stringify(Object.fromEntries(HISTORY_FIELDS.map(k => [k, k === "links" && !S.links.length ? undefined : S[k]])));
 export function historyRestore(json) {
   const { phases, ...rest } = JSON.parse(json);
-  Object.assign(S, rest); // validated projects first: cleanPhases() leaves them out
+  Object.assign(S, { links: [] }, rest); // validated projects first: cleanPhases() leaves them out
   S.phases = cleanPhases(phases);
 }
 
@@ -308,6 +315,8 @@ export function tidyPlan(data) {
   const kept = new Set(data.phases.flatMap(ph => ph.items));
   const only = o => Object.fromEntries(Object.entries(o || {}).filter(([s, v]) => kept.has(s) && !(v && typeof v === "object" && !Object.keys(v).length)));
   const out = { ...data, phases: data.phases.map(({ name, items }) => ({ name, items })), marks: only(data.marks), pro: only(data.pro), prog: only(data.prog) };
+  out.links = (data.links || []).filter(l => l.every(s => kept.has(s)));
+  if (!out.links.length) delete out.links;
   if (!out.goal?.title && !out.goal?.end) delete out.goal;
   return out;
 }
@@ -329,6 +338,7 @@ export function applyPlan(data) {
   S.marks = data.marks || {};
   S.pro = data.pro || {};
   S.prog = data.prog || {};
+  S.links = cleanLinks(data.links);
   S.goal = { ...NO_GOAL(), ...(data.goal || {}) };
   if (data.mark) S.mark = Number(data.mark);
   else if (data.bonus) S.mark = data.bonus === "all" ? 125 : 100;

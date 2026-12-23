@@ -98,6 +98,9 @@ function describe(a, b) {
   if (a.level !== b.level) out.push(`Niveau actuel : ${Number(b.level).toFixed(2).replace(".", ",")}`);
   if (a.coreDone !== b.coreDone) out.push(b.coreDone ? "Tronc commun validé" : "Tronc commun plus validé");
   if (!same(a.tracked, b.tracked)) out.push(`Titres visés : ${b.tracked.map(id => SHORT[id]).join(", ") || "aucun"}`);
+  const la = a.links || [], lb = b.links || [], inn = (l, ls) => ls.some(x => same(x, l));
+  out.push(...list(lb.filter(l => !inn(l, la)), l => [`Ordre cadenassé : ${nm(l[0])} → ${nm(l[1])}`], n => `${n} ordres cadenassés`));
+  out.push(...list(la.filter(l => !inn(l, lb)), l => [`Cadenas retiré : ${nm(l[0])} → ${nm(l[1])}`], n => `${n} cadenas retirés`));
   if (!same(a.goal, b.goal)) out.push(b.goal.title ? `Objectif ${SHORT[TITLES.find(t => t.id === b.goal.title)?.id] ?? "RNCP"} changé` : "Objectif RNCP retiré");
   if (a.mark !== b.mark) out.push(`Note visée d’habitude : ${b.mark} %`);
   if (a.time.hpw !== b.time.hpw) out.push(`Temps pour l’école : ${b.time.hpw} h/sem`);
